@@ -10,14 +10,12 @@ interface Props {
 
 export function RichTextEditor({ value, onChange, disabled }: Props) {
   const editor = useEditor({
-    // StarterKit v3 já inclui negrito, itálico, sublinhado e títulos.
     extensions: [StarterKit.configure({ heading: { levels: [1, 2] } })],
     content: value,
     editable: !disabled,
     onUpdate: ({ editor }) => onChange(editor.isEmpty ? '' : editor.getHTML()),
   })
 
-  // Sincroniza quando o conteúdo é trocado de fora (ex.: carregar versão atual).
   useEffect(() => {
     if (editor && value !== (editor.isEmpty ? '' : editor.getHTML())) {
       editor.commands.setContent(value)

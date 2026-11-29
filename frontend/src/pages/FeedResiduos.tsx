@@ -2,21 +2,18 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, MapPin, Search } from 'lucide-react'
 import { perfilApi } from '../api/perfil'
 import { REGIOES, rotuloRegiao } from '../api/regioes'
-import type { ResiduoDisponibilidade } from '../api/residuos'
+import { listarFeed, opcoesDoFeed } from '../api/residuos'
 import { useAuth } from '../auth/AuthContext'
+import { Paginacao } from '../components/Paginacao'
 import { ResiduoCard } from '../components/ResiduoCard'
+import { useAtrasado } from '../components/useAtrasado'
+import { usePaginado } from '../components/usePaginado'
 import { semAcento } from '../utils/tempo'
 import './FeedResiduos.css'
 
 const mesmaRegiao = (a: string, b: string) => semAcento(a) === semAcento(b)
 
-interface Props {
-  residuos: ResiduoDisponibilidade[]
-  carregando: boolean
-  erro: string
-}
-
-export function FeedResiduos({ residuos, carregando, erro }: Props) {
+export function FeedResiduos({ atualizacao }: { atualizacao: number }) {
   const { sessao } = useAuth()
 
   const [busca, setBusca] = useState('')
@@ -25,6 +22,20 @@ export function FeedResiduos({ residuos, carregando, erro }: Props) {
   const [regiao, setRegiao] = useState('')
   const [regiaoUsuario, setRegiaoUsuario] = useState('')
   const escolhaManual = useRef(false)
+  const [opcoes, setOpcoes] = useState<{ categorias: string[]; regioes: string[] }>({ categorias: [], regioes: [] })
+
+  const termo = useAtrasado(busca.trim())
+  const filtros = { regiao, busca: termo, categoria, somenteDisponiveis }
+  const lista = usePaginado((page) => listarFeed(filtros, page), [filtros], atualizacao)
+  const residuos = lista.itens
+  const carregando = lista.carregando && !lista.dados
+  const erro = lista.erro ? 'Não foi possível carregar os resíduos.' : ''
+
+  useEffect(() => {
+    let ativo = true
+    opcoesDoFeed().then((dados) => ativo && setOpcoes(dados)).catch(() => {})
+    return () => { ativo = false }
+  }, [atualizacao])
 
   const logado = sessao != null
   useEffect(() => {
@@ -44,33 +55,27 @@ export function FeedResiduos({ residuos, carregando, erro }: Props) {
     }
   }, [logado])
 
-  const categorias = useMemo(
-    () => [...new Set(residuos.map((item) => item.residuo.categoria))].filter(Boolean).sort(),
-    [residuos],
-  )
+  const categorias = opcoes.categorias
 
   const outrasRegioes = useMemo(() => {
     const extras = new Map<string, string>()
-    const candidatas = [...residuos.map((item) => item.residuo.regiao), regiaoUsuario]
+    const candidatas = [...opcoes.regioes, regiaoUsuario]
     for (const candidata of candidatas) {
       if (!candidata || REGIOES.some((r) => mesmaRegiao(r, candidata))) continue
       extras.set(semAcento(candidata), candidata)
     }
     return [...extras.values()].sort((a, b) => a.localeCompare(b, 'pt-BR'))
-  }, [residuos, regiaoUsuario])
+  }, [opcoes.regioes, regiaoUsuario])
 
-  const filtrados = useMemo(() => {
-    const termo = semAcento(busca)
-    return residuos.filter(
-      ({ residuo, status }) =>
-        (!termo || semAcento(residuo.nome).includes(termo)) &&
-        (!categoria || residuo.categoria === categoria) &&
-        (!somenteDisponiveis || status === 'DISPONIVEL'),
-    )
-  }, [residuos, busca, categoria, somenteDisponiveis])
-
+  const filtrados = residuos
   const daRegiao = regiao ? filtrados.filter((i) => mesmaRegiao(i.residuo.regiao, regiao)) : filtrados
   const outras = regiao ? filtrados.filter((i) => !mesmaRegiao(i.residuo.regiao, regiao)) : []
+  const primeiraPagina = lista.pagina === 0
+
+  function mudarPagina(pagina: number) {
+    lista.irPara(pagina)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
   const filtrosAtivos = busca !== '' || categoria !== '' || !somenteDisponiveis
 
   function escolherRegiao(valor: string) {
@@ -181,7 +186,7 @@ export function FeedResiduos({ residuos, carregando, erro }: Props) {
                   ))}
                 </section>
               ) : (
-                <p className="muted">Nenhum resíduo disponível nesta região por enquanto.</p>
+                primeiraPagina && <p className="muted">Nenhum resíduo disponível nesta região por enquanto.</p>
               )}
 
               {outras.length > 0 && (
@@ -198,6 +203,7 @@ export function FeedResiduos({ residuos, carregando, erro }: Props) {
               )}
             </>
           )}
+          <Paginacao dados={lista.dados} onMudar={mudarPagina} rotulo="resíduos" />
         </>
       )}
     </main>

@@ -1,5 +1,9 @@
 package backend.reservas.controller;
 
+import backend.comum.PaginaResponse;
+import org.springframework.data.domain.Pageable;
+import java.util.Map;
+
 import backend.reservas.dto.ReservaRecebidaResponse;
 import backend.reservas.model.Reserva;
 import backend.reservas.model.Reserva.StatusReserva;
@@ -20,7 +24,6 @@ public class ReservaController {
         this.reservaService = reservaService;
     }
 
-    // Cadastrar reserva
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public Reserva cadastrar(
@@ -32,25 +35,22 @@ public class ReservaController {
         );
     }
 
-    // Listar reservas
     @GetMapping
     public List<Reserva> listar() {
         return reservaService.listar();
     }
 
-    // Listar reservas ativas dos resíduos do usuário autenticado
     @GetMapping("/recebidas")
-    public List<ReservaRecebidaResponse> listarRecebidas() {
-        return reservaService.listarRecebidas();
+    public List<ReservaRecebidaResponse> listarRecebidas(
+            @RequestParam(required = false) List<Long> residuoIds) {
+        return reservaService.listarRecebidas(residuoIds);
     }
 
-    // Buscar reserva pelo ID
     @GetMapping("/{id}")
     public Reserva buscarPorId(@PathVariable Long id) {
         return reservaService.buscarPorId(id);
     }
 
-    // Atualizar reserva
     @PutMapping("/{id}")
     public Reserva atualizar(
             @PathVariable Long id,
@@ -62,13 +62,11 @@ public class ReservaController {
         );
     }
 
-    // Estender o prazo da reserva por mais 7 dias (dono do resíduo ou ADMIN)
     @PatchMapping("/{id}/estender")
     public ReservaRecebidaResponse estender(@PathVariable Long id) {
         return reservaService.estender(id);
     }
 
-    // Cancelar reserva
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void excluir(@PathVariable Long id) {
@@ -92,9 +90,15 @@ public class ReservaController {
 
     ) {}
 
-    // Listar reservas do usuário autenticado
     @GetMapping("/minhas")
-    public List<Reserva> listarMinhasReservas() {
-        return reservaService.listarMinhasReservas();
+    public PaginaResponse<Reserva> listarMinhasReservas(
+            @RequestParam(required = false) StatusReserva status,
+            Pageable pageable) {
+        return reservaService.listarMinhasReservas(status, pageable);
+    }
+
+    @GetMapping("/minhas/resumo")
+    public Map<String, Long> resumoMinhasReservas() {
+        return reservaService.resumoMinhasReservas();
     }
 }

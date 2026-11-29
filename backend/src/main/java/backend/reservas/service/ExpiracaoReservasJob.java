@@ -5,7 +5,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-// Devolve ao feed os resíduos cujas reservas passaram do prazo.
 @Component
 public class ExpiracaoReservasJob {
 
@@ -17,7 +16,6 @@ public class ExpiracaoReservasJob {
         this.reservaService = reservaService;
     }
 
-    // A cada minuto. O delay inicial deixa o AjusteEsquemaReservas rodar antes.
     @Scheduled(fixedDelay = 60_000, initialDelay = 30_000)
     public void expirarReservas() {
 

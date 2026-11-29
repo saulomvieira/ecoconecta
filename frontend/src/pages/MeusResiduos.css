@@ -7,6 +7,15 @@
 }
 .meus-residuos-novo:hover { background: #1c3d2e; }
 .meus-residuos-novo svg { width: 16px; height: 16px; }
+.meus-residuos-botoes { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; }
+.meus-residuos-exportar {
+  display: inline-flex; align-items: center; gap: 8px; font: inherit; font-weight: 600; padding: 9px 18px;
+  background: #fff; color: #244e3f; border: 1px solid #244e3f; border-radius: 999px; cursor: pointer;
+}
+.meus-residuos-exportar:hover { background: #f0f5f2; }
+.meus-residuos-exportar svg { width: 16px; height: 16px; }
+.exportar-form { display: flex; flex-direction: column; gap: 14px; }
+.exportar-form p { margin: 0; }
 .meus-residuos-abas { display: flex; gap: 32px; border-bottom: 1px solid #e7e5e4; }
 .meus-residuos-abas .aba {
   font: inherit; font-weight: 500; padding: 0 0 12px; margin-bottom: -1px; background: none; border: 0;

@@ -1,4 +1,3 @@
-
 package backend.residuos.controller;
 
 import backend.residuos.service.ResiduoService;
@@ -48,7 +47,6 @@ public class ImagemResiduoController {
 
         var residuo = residuos.buscarPorId(id);
 
-        // Verifica se o usuário tem permissão
         if (jwt == null ||
                 (!"ADMIN".equals(jwt.getClaimAsString("perfil"))
                         && !jwt.getSubject().equals(
@@ -61,7 +59,6 @@ public class ImagemResiduoController {
             );
         }
 
-        // Valida o tamanho do arquivo
         if (arquivo.isEmpty() || arquivo.getSize() > 5 * 1024 * 1024) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
@@ -69,7 +66,6 @@ public class ImagemResiduoController {
             );
         }
 
-        // Identifica o formato real da imagem
         byte[] assinatura;
 
         try (InputStream stream = arquivo.getInputStream()) {
@@ -78,7 +74,6 @@ public class ImagemResiduoController {
 
         String extensao = null;
 
-        // JPEG
         if (assinatura.length >= 3
                 && (assinatura[0] & 255) == 0xFF
                 && (assinatura[1] & 255) == 0xD8
@@ -87,7 +82,6 @@ public class ImagemResiduoController {
             extensao = "jpg";
         }
 
-        // PNG
         else if (assinatura.length >= 8
                 && (assinatura[0] & 255) == 0x89
                 && assinatura[1] == 0x50
@@ -97,7 +91,6 @@ public class ImagemResiduoController {
             extensao = "png";
         }
 
-        // WebP
         else if (assinatura.length >= 12
                 && new String(
                 assinatura, 0, 4, StandardCharsets.US_ASCII
@@ -116,19 +109,15 @@ public class ImagemResiduoController {
             );
         }
 
-        // Cria a pasta de uploads
         Files.createDirectories(pasta);
 
-        // Gera um nome único
         String nome = UUID.randomUUID() + "." + extensao;
         Path destino = pasta.resolve(nome);
 
-        // Salva a imagem
         try (InputStream stream = arquivo.getInputStream()) {
             Files.copy(stream, destino);
         }
 
-        // Atualiza a URL da imagem
         residuo.setImagemUrl("/residuos/imagens/" + nome);
 
         try {
@@ -149,21 +138,18 @@ public class ImagemResiduoController {
             @PathVariable String nome
     ) {
 
-        // Valida o nome do arquivo
         if (!nome.matches("[0-9a-fA-F-]{36}\\.(jpg|png|webp)")) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
 
         Path arquivo = pasta.resolve(nome).normalize();
 
-        // Verifica se o arquivo existe
         if (!arquivo.startsWith(pasta)
                 || !Files.isRegularFile(arquivo)) {
 
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
 
-        // Identifica o tipo da imagem
         String tipo = nome.endsWith(".png")
                 ? "image/png"
                 : nome.endsWith(".webp")

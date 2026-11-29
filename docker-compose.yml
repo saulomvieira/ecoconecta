@@ -28,6 +28,7 @@ services:
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_FROM: ${SMTP_FROM:-}
+      CONFIRMAR_EMAIL: ${CONFIRMAR_EMAIL:-true}
 
     depends_on:
       db:
@@ -37,8 +38,6 @@ services:
       sh -c "mvn clean install -DskipTests &&
              mvn spring-boot:run"
 
-    # Saudável só quando o Tomcat já aceita conexões na 8080. O start_period cobre
-    # o `mvn clean install` (na primeira vez baixa as dependências).
     healthcheck:
       test: ["CMD-SHELL", "nc -z localhost 8080"]
       interval: 5s

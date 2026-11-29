@@ -21,10 +21,8 @@ export class ApiError extends Error {
   }
 }
 
-// Disparado quando o backend responde 401 com token presente (sessão expirada).
 export const UNAUTHORIZED_EVENT = 'ecoconecta:unauthorized'
 
-// O backend devolve { message } ou { campo: mensagem } nos erros de validação.
 function extrairMensagem(corpo: unknown, status: number): string {
   if (corpo && typeof corpo === 'object') {
     const valores = Object.values(corpo as Record<string, unknown>).filter(

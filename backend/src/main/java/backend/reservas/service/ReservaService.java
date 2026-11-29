@@ -1,5 +1,12 @@
-
 package backend.reservas.service;
+
+import backend.comum.PaginaResponse;
+import backend.comum.Paginas;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 import backend.assinaturas.model.Assinatura;
 import backend.assinaturas.model.StatusAssinatura;
@@ -14,6 +21,7 @@ import backend.residuos.repository.ResiduoRepository;
 import backend.usuarios.model.Usuario;
 import backend.usuarios.repository.UsuarioRepository;
 
+import backend.aop.SomenteAdmin;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -48,7 +56,6 @@ public class ReservaService {
         this.assinaturaRepository = assinaturaRepository;
     }
 
-    // Cadastrar reserva
     @Transactional
     public Reserva cadastrar(Long usuarioId, Long residuoId) {
 
@@ -59,7 +66,6 @@ public class ReservaService {
             );
         }
 
-        // Libera os resíduos e as cotas de reservas vencidas antes de validar
         expirarVencidas();
 
         Usuario usuario = usuarioRepository.findById(usuarioId)
@@ -68,7 +74,6 @@ public class ReservaService {
                         "Usuário não encontrado"
                 ));
 
-        // O dono do resíduo precisa de um contato para combinar a coleta
         if (usuario.getTelefone() == null || usuario.getTelefone().isBlank()) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
@@ -82,7 +87,13 @@ public class ReservaService {
                         "Resíduo não encontrado"
                 ));
 
-        // Impede reservar o próprio resíduo
+        if (!Boolean.TRUE.equals(residuo.getUsuario().getAtivo())) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Este resíduo não está mais disponível"
+            );
+        }
+
         if (residuo.getUsuario().getId().equals(usuarioId)) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
@@ -90,7 +101,6 @@ public class ReservaService {
             );
         }
 
-        // Impede reservas ativas duplicadas
         boolean reservaExistente =
                 reservaRepository.existsByUsuarioIdAndResiduoIdAndStatus(
                         usuarioId,
@@ -105,7 +115,6 @@ public class ReservaService {
             );
         }
 
-        // Impede reservar resíduos já reservados ou coletados
         boolean residuoIndisponivel =
                 reservaRepository.existsByResiduoIdAndStatusIn(
                         residuoId,
@@ -122,7 +131,6 @@ public class ReservaService {
             );
         }
 
-        // Verifica os limites do plano antes de reservar
         verificarLimitesColeta(usuarioId);
 
         LocalDateTime agora = LocalDateTime.now();
@@ -137,9 +145,6 @@ public class ReservaService {
         return reservaRepository.save(reserva);
     }
 
-    // Expira as reservas ativas com prazo vencido; o resíduo volta ao feed.
-    // Chamado periodicamente pelo ExpiracaoReservasJob e antes de operações
-    // que dependem do estado atual das reservas.
     @Transactional
     public int expirarVencidas() {
 
@@ -150,8 +155,6 @@ public class ReservaService {
         );
     }
 
-    // Estender o prazo da reserva por mais 7 dias — dono do resíduo ou ADMIN.
-    // Não há limite de extensões; só vale enquanto a reserva está ativa.
     @Transactional
     public ReservaRecebidaResponse estender(Long id) {
 
@@ -186,48 +189,60 @@ public class ReservaService {
         return ReservaRecebidaResponse.de(reservaRepository.save(reserva));
     }
 
-    // Listar todas as reservas - somente ADMIN
+    @SomenteAdmin
     public List<Reserva> listar() {
-
-        if (!ehAdmin()) {
-            throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN,
-                    "Acesso permitido apenas para administradores"
-            );
-        }
 
         return reservaRepository.findAll();
     }
 
-    // Listar reservas do usuário autenticado
     @Transactional
-    public List<Reserva> listarMinhasReservas() {
+    public PaginaResponse<Reserva> listarMinhasReservas(StatusReserva status, Pageable pageable) {
 
         Long usuarioId = usuarioAutenticadoId();
 
         expirarVencidas();
 
-        return reservaRepository
-                .findByUsuarioIdOrderByDataReservaDesc(usuarioId);
+        Pageable pagina = Paginas.ordenado(pageable,
+                Sort.by(Sort.Direction.DESC, "dataReserva").and(Sort.by(Sort.Direction.DESC, "id")));
+        return PaginaResponse.de(status == null
+                ? reservaRepository.findByUsuarioId(usuarioId, pagina)
+                : reservaRepository.findByUsuarioIdAndStatus(usuarioId, status, pagina));
     }
 
-    // Listar reservas ativas dos resíduos do usuário autenticado
     @Transactional
-    public List<ReservaRecebidaResponse> listarRecebidas() {
+    public Map<String, Long> resumoMinhasReservas() {
+        Long usuarioId = usuarioAutenticadoId();
+        expirarVencidas();
+        Map<String, Long> resumo = new LinkedHashMap<>();
+        resumo.put("TODAS", 0L);
+        for (StatusReserva s : StatusReserva.values()) {
+            resumo.put(s.name(), 0L);
+        }
+        for (Object[] linha : reservaRepository.contarPorStatusDoUsuario(usuarioId)) {
+            long total = ((Number) linha[1]).longValue();
+            resumo.put(((StatusReserva) linha[0]).name(), total);
+            resumo.merge("TODAS", total, Long::sum);
+        }
+        return resumo;
+    }
+
+    @Transactional
+    public List<ReservaRecebidaResponse> listarRecebidas(Collection<Long> residuoIds) {
 
         expirarVencidas();
 
-        return reservaRepository
-                .findByResiduoUsuarioIdAndStatusOrderByDataReservaDesc(
-                        usuarioAutenticadoId(),
-                        StatusReserva.RESERVADA
-                )
+        List<StatusReserva> status = List.of(StatusReserva.RESERVADA, StatusReserva.COLETADA);
+        Long usuarioId = usuarioAutenticadoId();
+        List<Reserva> reservas = residuoIds == null
+                ? reservaRepository.findByResiduoUsuarioIdAndStatusInOrderByDataReservaDesc(usuarioId, status)
+                : residuoIds.isEmpty() ? List.of()
+                : reservaRepository.findByResiduoUsuarioIdAndResiduoIdInAndStatusIn(usuarioId, residuoIds, status);
+        return reservas
                 .stream()
                 .map(ReservaRecebidaResponse::de)
                 .toList();
     }
 
-    // Buscar reserva por ID
     public Reserva buscarPorId(Long id) {
 
         Reserva reserva = reservaRepository.findById(id)
@@ -241,7 +256,6 @@ public class ReservaService {
         return reserva;
     }
 
-    // Atualizar status da reserva
     @Transactional
     public Reserva atualizar(Long id, StatusReserva novoStatus) {
 
@@ -260,7 +274,6 @@ public class ReservaService {
                         "Reserva não encontrada"
                 ));
 
-        // Somente reservas ativas podem mudar de status
         if (reserva.getStatus() != StatusReserva.RESERVADA) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
@@ -273,7 +286,6 @@ public class ReservaService {
 
         if (novoStatus == StatusReserva.CANCELADA) {
 
-            // Somente quem fez a reserva ou ADMIN pode cancelar
             Long donoReservaId = reserva.getUsuario().getId();
 
             if (!admin && !donoReservaId.equals(usuarioId)) {
@@ -285,7 +297,6 @@ public class ReservaService {
 
         } else if (novoStatus == StatusReserva.COLETADA) {
 
-            // Somente o dono do resíduo ou ADMIN pode confirmar a coleta
             Long donoResiduoId = reserva.getResiduo()
                     .getUsuario()
                     .getId();
@@ -305,12 +316,14 @@ public class ReservaService {
         }
 
         reserva.setStatus(novoStatus);
+        if (novoStatus == StatusReserva.COLETADA) {
+            reserva.setDataColeta(LocalDateTime.now());
+        }
 
         return reservaRepository.save(reserva);
     }
 
 
-    // Cancelar reserva
     @Transactional
     public void excluir(Long id) {
 
@@ -343,7 +356,6 @@ public class ReservaService {
         reservaRepository.save(reserva);
     }
 
-    // Verificar limites mensais e semanais do plano
     private void verificarLimitesColeta(Long usuarioId) {
 
         Assinatura assinatura = assinaturaRepository
@@ -361,7 +373,6 @@ public class ReservaService {
             assinaturaRepository.save(assinatura);
         }
 
-        // Plano Gratuito por padrão
         Integer limiteMensal = 4;
         Integer limiteSemanal = 1;
 
@@ -382,7 +393,6 @@ public class ReservaService {
             limiteSemanal = plano.getLimiteColetasSemana();
         }
 
-        // Reservas canceladas não entram na contagem
         List<StatusReserva> statusValidos = List.of(
                 StatusReserva.RESERVADA,
                 StatusReserva.COLETADA
@@ -390,7 +400,6 @@ public class ReservaService {
 
         LocalDate hoje = LocalDate.now();
 
-        // Início e fim do mês atual
         LocalDateTime inicioMes =
                 hoje.withDayOfMonth(1).atStartOfDay();
 
@@ -399,7 +408,6 @@ public class ReservaService {
                         .plusMonths(1)
                         .atStartOfDay();
 
-        // Início e fim da semana atual
         LocalDate inicioSemana = hoje.with(
                 TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)
         );
@@ -410,7 +418,6 @@ public class ReservaService {
         LocalDateTime fimSemanaData =
                 inicioSemana.plusWeeks(1).atStartOfDay();
 
-        // Verifica limite mensal
         if (limiteMensal != null) {
 
             long coletasMes = reservaRepository
@@ -429,7 +436,6 @@ public class ReservaService {
             }
         }
 
-        // Verifica limite semanal
         if (limiteSemanal != null) {
 
             long coletasSemana = reservaRepository
@@ -449,7 +455,6 @@ public class ReservaService {
         }
     }
 
-    // Recuperar JWT do usuário autenticado
     private Jwt obterJwt() {
 
         Authentication authentication =
@@ -467,19 +472,16 @@ public class ReservaService {
         return jwt;
     }
 
-    // Recuperar ID do usuário autenticado
     private Long usuarioAutenticadoId() {
         return Long.valueOf(obterJwt().getSubject());
     }
 
-    // Verificar se é administrador
     private boolean ehAdmin() {
         return "ADMIN".equals(
                 obterJwt().getClaimAsString("perfil")
         );
     }
 
-    // Verificar proprietário ou administrador
     private void exigirProprietarioOuAdmin(Reserva reserva) {
 
         if (!ehAdmin() &&

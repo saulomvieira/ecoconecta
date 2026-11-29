@@ -31,13 +31,13 @@ class TelefoneTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
-            "8",                // curto demais
-            "85",               // só o DDD
-            "859999999",        // 9 dígitos
-            "859999999999",     // 12 dígitos
-            "0899999999",       // DDD começando em 0
-            "1099999999",       // DDD inexistente
-            "85899999999"       // 11 dígitos que não é celular (falta o 9)
+            "8",
+            "85",
+            "859999999",
+            "859999999999",
+            "0899999999",
+            "1099999999",
+            "85899999999"
     })
     void rejeitaTelefoneInvalido(String valor) {
         assertThatThrownBy(() -> UsuarioService.normalizarTelefone(valor))

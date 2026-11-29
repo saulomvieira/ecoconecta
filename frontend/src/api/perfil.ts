@@ -21,15 +21,15 @@ export const perfilApi = {
     api<MeuPerfil>('/usuarios/me', { method: 'PUT', body: JSON.stringify(dados) }),
   alterarSenha: (id: number, senhaAtual: string, novaSenha: string) =>
     api<void>(`/usuarios/${id}/senha`, { method: 'PATCH', body: JSON.stringify({ senhaAtual, novaSenha }) }),
+  excluirConta: (senha: string) =>
+    api<void>('/usuarios/me', { method: 'DELETE', body: JSON.stringify({ senha }) }),
 }
 
-// "Bruno Lourenço Santos" -> "Bruno L."
 export function nomeAbreviado(nome: string): string {
   const [primeiro, ...resto] = nome.trim().split(/\s+/)
   return resto.length ? `${primeiro} ${resto[0][0].toUpperCase()}.` : primeiro
 }
 
-// "Bruno Lourenço Santos" -> "BL"
 export function iniciais(nome: string): string {
   const [primeiro, ...resto] = nome.trim().split(/\s+/)
   return (primeiro[0] + (resto[0]?.[0] ?? '')).toUpperCase()

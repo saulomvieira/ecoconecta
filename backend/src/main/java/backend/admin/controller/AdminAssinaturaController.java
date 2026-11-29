@@ -1,5 +1,8 @@
 package backend.admin.controller;
 
+import backend.comum.PaginaResponse;
+import org.springframework.data.domain.Pageable;
+
 import backend.admin.dto.AssinaturaAdminResponse;
 import backend.assinaturas.model.Assinatura;
 import backend.assinaturas.model.StatusAssinatura;
@@ -18,16 +21,13 @@ public class AdminAssinaturaController {
     }
 
     @GetMapping
-    public List<AssinaturaAdminResponse> listar(
+    public PaginaResponse<AssinaturaAdminResponse> listar(
             @RequestParam(required = false) Long usuarioId,
             @RequestParam(required = false) Long planoId,
-            @RequestParam(required = false) StatusAssinatura status) {
-        return service.listar(null).stream()
-                .map(AssinaturaAdminResponse::from)
-                .filter(a -> usuarioId == null || usuarioId.equals(a.usuarioId()))
-                .filter(a -> planoId == null || planoId.equals(a.planoId()))
-                .filter(a -> status == null || status == a.status())
-                .toList();
+            @RequestParam(required = false) StatusAssinatura status,
+            Pageable pageable) {
+        return PaginaResponse.de(service.listarAdmin(usuarioId, planoId, status, pageable)
+                .map(AssinaturaAdminResponse::from));
     }
 
     @GetMapping("/{id}")

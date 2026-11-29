@@ -22,3 +22,5 @@
 .perfil-sair svg { width: 16px; height: 16px; }
 @media (max-width: 800px) { .perfil-grade { grid-template-columns: 1fr; } }
 .perfil-dica { font-weight: 400; color: #73808c; font-size: 12px; }
+.perfil-perigo { border-color: #f3c7c4; }
+.perfil-perigo h2 { color: #b3261e; }

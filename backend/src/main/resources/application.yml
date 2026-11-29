@@ -8,10 +8,21 @@ spring:
     username: ${DB_USER:postgres}
     password: ${DB_PASSWORD}
 
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    baseline-version: 1
+
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: validate
     show-sql: false
+
+  data:
+    web:
+      pageable:
+        default-page-size: 10
+        max-page-size: 50
 
   servlet:
     multipart:
@@ -30,6 +41,9 @@ spring:
 app:
   mail:
     from: ${SMTP_FROM:}
+
+  cadastro:
+    confirmar-email: ${CONFIRMAR_EMAIL:true}
 
   frontend:
     url: ${FRONTEND_URL:http://localhost:3000}

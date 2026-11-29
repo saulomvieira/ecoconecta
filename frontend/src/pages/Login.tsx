@@ -4,6 +4,7 @@ import { ApiError } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import { CampoEmail, CampoSenha } from '../components/AuthFields'
 import { LogoIcone } from '../components/LogoIcone'
+import { ReenviarConfirmacao } from '../components/ReenviarConfirmacao'
 
 export function Login() {
   const { sessao, entrar } = useAuth()
@@ -13,6 +14,7 @@ export function Login() {
   const [lembrar, setLembrar] = useState(true)
   const [erro, setErro] = useState<string | null>(null)
   const [enviando, setEnviando] = useState(false)
+  const [naoConfirmado, setNaoConfirmado] = useState(false)
 
   if (sessao) {
     const destino =
@@ -24,11 +26,13 @@ export function Login() {
   async function enviar(e: FormEvent) {
     e.preventDefault()
     setErro(null)
+    setNaoConfirmado(false)
     setEnviando(true)
     try {
       await entrar(email.trim(), senha, lembrar)
     } catch (err) {
       setErro(err instanceof ApiError ? err.message : 'Falha ao entrar.')
+      setNaoConfirmado(err instanceof ApiError && err.status === 403)
     } finally {
       setEnviando(false)
     }
@@ -61,6 +65,7 @@ export function Login() {
           </div>
 
           {erro && <p className="error" role="alert">{erro}</p>}
+          {naoConfirmado && <ReenviarConfirmacao key={email} email={email.trim()} />}
           <button type="submit" className="btn primary auth-submit" disabled={enviando}>
             {enviando ? 'Entrando…' : 'Entrar'}
           </button>

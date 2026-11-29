@@ -1,3 +1,4 @@
+import { query, type Pagina } from './paginacao'
 
 import { api } from './client'
 
@@ -20,21 +21,31 @@ export interface ResiduoDisponibilidade {
   status: string
 }
 
-export function listarFeed(
-  regiao?: string,
-  priorizarRegiao = false,
-): Promise<ResiduoDisponibilidade[]> {
-  const params = new URLSearchParams()
+export interface FiltrosFeed {
+  regiao?: string
+  busca?: string
+  categoria?: string
+  somenteDisponiveis?: boolean
+}
 
-  if (regiao?.trim()) {
-    params.set('regiao', regiao.trim())
-  }
+export const TAMANHO_FEED = 12
 
-  params.set('priorizarRegiao', String(priorizarRegiao))
-
-  return api<ResiduoDisponibilidade[]>(
-    `/residuos/feed?${params.toString()}`
+export function listarFeed(f: FiltrosFeed, page: number): Promise<Pagina<ResiduoDisponibilidade>> {
+  return api<Pagina<ResiduoDisponibilidade>>(
+    `/residuos/feed${query({ ...f, priorizarRegiao: f.regiao ? true : undefined, page, size: TAMANHO_FEED })}`,
   )
+}
+
+export function opcoesDoFeed(): Promise<{ categorias: string[]; regioes: string[] }> {
+  return api('/residuos/filtros')
+}
+
+export function consultarResiduo(id: number | string): Promise<ResiduoDisponibilidade> {
+  return api<ResiduoDisponibilidade>(`/residuos/${id}/disponibilidade`)
+}
+
+export function listarMeusResiduos(page: number): Promise<Pagina<ResiduoDisponibilidade>> {
+  return api<Pagina<ResiduoDisponibilidade>>(`/residuos/meus${query({ page, size: 10 })}`)
 }
 
 export interface NovoResiduo {

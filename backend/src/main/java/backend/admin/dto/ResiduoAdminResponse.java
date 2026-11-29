@@ -7,7 +7,7 @@ import java.time.LocalDateTime;
 public record ResiduoAdminResponse(
         Long id, String nome, String descricao, String categoria,
         BigDecimal quantidade, String unidadeMedida, String regiao,
-        String enderecoColeta, String imagemUrl, Long usuarioId,
+        String enderecoColeta, String imagemUrl, Long usuarioId, String usuarioNome,
         String status, LocalDateTime dataCadastro) {
 
     public static ResiduoAdminResponse from(Residuo residuo, String status) {
@@ -16,6 +16,7 @@ public record ResiduoAdminResponse(
                 residuo.getCategoria(), residuo.getQuantidade(),
                 residuo.getUnidadeMedida(), residuo.getRegiao(),
                 residuo.getEnderecoColeta(), residuo.getImagemUrl(),
-                residuo.getUsuario().getId(), status, residuo.getDataCadastro());
+                residuo.getUsuario().getId(), residuo.getUsuario().getNome(),
+                status, residuo.getDataCadastro());
     }
 }

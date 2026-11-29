@@ -1,5 +1,8 @@
 package backend.admin.controller;
 
+import backend.comum.PaginaResponse;
+import org.springframework.data.domain.Pageable;
+
 import backend.admin.dto.UsuarioAdminResponse;
 import backend.usuarios.service.UsuarioService;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -22,13 +25,18 @@ public class AdminUsuarioController {
     }
 
     @GetMapping
-    public List<UsuarioAdminResponse> buscar(
+    public PaginaResponse<UsuarioAdminResponse> buscar(
             @RequestParam(required = false) String busca,
             @RequestParam(required = false) String perfil,
-            @RequestParam(required = false) Boolean ativo) {
-        return usuarioService.buscarUsuariosAdmin(busca, perfil)
-                .stream().filter(u -> ativo == null || ativo.equals(u.getAtivo()))
-                .map(UsuarioAdminResponse::from).toList();
+            @RequestParam(required = false) Boolean ativo,
+            Pageable pageable) {
+        return PaginaResponse.de(usuarioService.buscarUsuariosAdmin(busca, perfil, ativo, pageable)
+                .map(UsuarioAdminResponse::from));
+    }
+
+    @GetMapping("/resumo")
+    public UsuarioService.ResumoUsuarios resumo() {
+        return usuarioService.resumoAdmin();
     }
     @GetMapping("/{id}")
     public UsuarioAdminResponse detalhar(@PathVariable Long id) {

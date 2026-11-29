@@ -52,7 +52,6 @@ public class DashboardService {
                 StatusReserva.RESERVADA
         );
 
-        // Considera apenas assinaturas ativas e não vencidas
         long assinaturasAtivas = assinaturaRepository
                 .findByStatus(StatusAssinatura.ATIVA)
                 .stream()
@@ -85,7 +84,6 @@ public class DashboardService {
 
         List<AtividadeRecenteResponse> atividades = new ArrayList<>();
 
-        // Buscar os 10 resíduos mais recentes
         List<Residuo> residuos = residuoRepository
                 .findTop10ByDataCadastroIsNotNullOrderByDataCadastroDesc();
 
@@ -97,7 +95,6 @@ public class DashboardService {
             ));
         }
 
-        // Buscar as 10 reservas mais recentes
         List<Reserva> reservas = reservaRepository
                 .findTop10ByOrderByDataReservaDesc();
 
@@ -110,7 +107,6 @@ public class DashboardService {
             ));
         }
 
-        // Ordenar todas as atividades da mais recente para a mais antiga
         atividades.sort(
                 Comparator.comparing(
                         AtividadeRecenteResponse::data,
@@ -118,7 +114,6 @@ public class DashboardService {
                 )
         );
 
-        // Retornar somente as 10 atividades mais recentes
         return atividades.stream()
                 .limit(10)
                 .toList();

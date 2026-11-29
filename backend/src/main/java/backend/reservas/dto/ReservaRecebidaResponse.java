@@ -5,13 +5,12 @@ import backend.reservas.model.Reserva.StatusReserva;
 
 import java.time.LocalDateTime;
 
-// Visão do dono do resíduo sobre uma reserva feita por outra pessoa.
-// O telefone só é exposto aqui: é o contato para combinar a coleta.
 public record ReservaRecebidaResponse(
         Long id,
         StatusReserva status,
         LocalDateTime dataReserva,
         LocalDateTime dataExpiracao,
+        LocalDateTime dataColeta,
         Long residuoId,
         String reservadoPor,
         String telefone
@@ -22,6 +21,7 @@ public record ReservaRecebidaResponse(
                 reserva.getStatus(),
                 reserva.getDataReserva(),
                 reserva.getDataExpiracao(),
+                reserva.getDataColeta(),
                 reserva.getResiduo().getId(),
                 reserva.getUsuario().getNome(),
                 reserva.getUsuario().getTelefone()

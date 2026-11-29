@@ -6,7 +6,9 @@ import {
 import { Badge } from '../components/Badge'
 import { Modal } from '../components/Modal'
 import { PageHeader } from '../components/PageHeader'
+import { Paginacao } from '../components/Paginacao'
 import { useCarregar } from '../components/useCarregar'
+import { usePaginado } from '../components/usePaginado'
 
 const vazio: PlanoForm = { nome: '', preco: 0, limiteColetasMes: null, limiteColetasSemana: null, beneficios: '', ativo: true }
 
@@ -19,16 +21,16 @@ function destaques(p: Plano): string[] {
 
 export function PlanosPage() {
   const planos = useCarregar(adminApi.planos)
-  const assinaturas = useCarregar(adminApi.assinaturas)
+  const [filtroStatus, setFiltroStatus] = useState('')
+  const assinaturas = usePaginado((page) => adminApi.assinaturas({ status: filtroStatus }, page), [filtroStatus])
   const [form, setForm] = useState<{ id: number | null; dados: PlanoForm } | null>(null)
   const [salvando, setSalvando] = useState(false)
   const [erroModal, setErroModal] = useState<string | null>(null)
   const [erroAcao, setErroAcao] = useState<string | null>(null)
-  const [filtroStatus, setFiltroStatus] = useState('')
 
   const lista = [...(planos.dados ?? [])].sort((a, b) => a.preco - b.preco)
   const maisCaro = lista.length > 1 ? lista[lista.length - 1].id : null
-  const assin = (assinaturas.dados ?? []).filter((a) => !filtroStatus || a.status === filtroStatus)
+  const assin = assinaturas.itens
 
   const mudar = <K extends keyof PlanoForm>(campo: K, valor: PlanoForm[K]) =>
     setForm((f) => (f ? { ...f, dados: { ...f.dados, [campo]: valor } } : f))
@@ -54,7 +56,7 @@ export function PlanosPage() {
     setErroAcao(null)
     try {
       await (tipo === 'cancelar' ? adminApi.cancelarAssinatura(a.id) : adminApi.renovarAssinatura(a.id))
-      await assinaturas.recarregar()
+      assinaturas.recarregar()
     } catch (e) {
       setErroAcao(mensagemErro(e, 'Falha ao atualizar a assinatura.'))
     }
@@ -104,7 +106,7 @@ export function PlanosPage() {
             <tr><th>Usuário</th><th>E-mail</th><th>Plano</th><th>Status</th><th>Início</th><th>Fim</th><th className="center">Ações</th></tr>
           </thead>
           <tbody>
-            {assinaturas.carregando && <tr><td colSpan={7} className="muted">Carregando…</td></tr>}
+            {assinaturas.carregando && !assinaturas.dados && <tr><td colSpan={7} className="muted">Carregando…</td></tr>}
             {!assinaturas.carregando && assin.length === 0 && <tr><td colSpan={7} className="muted">Nenhuma assinatura encontrada.</td></tr>}
             {assin.map((a) => (
               <tr key={a.id}>
@@ -125,6 +127,7 @@ export function PlanosPage() {
           </tbody>
         </table>
       </div>
+      <Paginacao dados={assinaturas.dados} onMudar={assinaturas.irPara} rotulo="assinaturas" />
 
       {form && (
         <Modal titulo={form.id == null ? 'Novo plano' : `Editar plano ${form.dados.nome}`} onClose={() => setForm(null)}>

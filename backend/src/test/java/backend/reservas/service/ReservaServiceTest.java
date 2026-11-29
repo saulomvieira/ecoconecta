@@ -20,6 +20,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -71,8 +72,6 @@ class ReservaServiceTest {
         SecurityContextHolder.clearContext();
     }
 
-    // ---------- reservar ----------
-
     @Test
     void reservaNovaVenceEmSeteDiasAPartirDaReserva() {
         autenticarComo(RESERVANTE_ID, "USUARIO");
@@ -111,7 +110,18 @@ class ReservaServiceTest {
                 });
     }
 
-    // ---------- estender ----------
+    @Test
+    void naoReservaResiduoDeContaDesativadaOuExcluida() {
+        autenticarComo(RESERVANTE_ID, "USUARIO");
+        dono.setAtivo(false);
+        liberarResiduoParaReserva();
+
+        assertThatThrownBy(() -> service.cadastrar(RESERVANTE_ID, RESIDUO_ID))
+                .isInstanceOfSatisfying(ResponseStatusException.class, e -> {
+                    assertThat(e.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(e.getReason()).contains("não está mais disponível");
+                });
+    }
 
     @Test
     void donoDoResiduoEstendeOPrazoEmSeteDias() {
@@ -186,8 +196,6 @@ class ReservaServiceTest {
                         e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
     }
 
-    // ---------- concluir coleta ----------
-
     @Test
     void naoConcluiColetaDeReservaExpirada() {
         autenticarComo(DONO_ID, "USUARIO");
@@ -206,9 +214,8 @@ class ReservaServiceTest {
         Reserva atualizada = service.atualizar(RESERVA_ID, StatusReserva.COLETADA);
 
         assertThat(atualizada.getStatus()).isEqualTo(StatusReserva.COLETADA);
+        assertThat(atualizada.getDataColeta()).isNotNull();
     }
-
-    // ---------- telefone para o dono do resíduo ----------
 
     @Test
     void donoDoResiduoVeOTelefoneDeQuemReservou() {
@@ -221,7 +228,23 @@ class ReservaServiceTest {
         assertThat(resposta.dataExpiracao()).isEqualTo(reserva.getDataExpiracao());
     }
 
-    // ---------- apoio ----------
+    @Test
+    void donoVeQuemColetouDepoisDaColeta() {
+        autenticarComo(DONO_ID, "USUARIO");
+        Reserva reserva = reservaAtiva(LocalDateTime.now().plusDays(3));
+        reserva.setStatus(StatusReserva.COLETADA);
+        reserva.setDataColeta(LocalDateTime.now());
+        when(reservaRepository.findByResiduoUsuarioIdAndStatusInOrderByDataReservaDesc(
+                DONO_ID, List.of(StatusReserva.RESERVADA, StatusReserva.COLETADA)))
+                .thenReturn(List.of(reserva));
+
+        ReservaRecebidaResponse resposta = service.listarRecebidas(null).getFirst();
+
+        assertThat(resposta.status()).isEqualTo(StatusReserva.COLETADA);
+        assertThat(resposta.reservadoPor()).isEqualTo("João Reserva");
+        assertThat(resposta.telefone()).isEqualTo("85999990000");
+        assertThat(resposta.dataColeta()).isNotNull();
+    }
 
     private Usuario usuario(long id, String nome, String telefone) {
         Usuario u = new Usuario();

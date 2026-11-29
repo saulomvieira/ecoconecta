@@ -1,10 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link, Navigate } from 'react-router-dom'
-import { LogOut } from 'lucide-react'
+import { Link, Navigate, useNavigate } from 'react-router-dom'
+import { LogOut, Trash2 } from 'lucide-react'
 import { mensagemErro } from '../api/admin'
 import { iniciais, perfilApi, type MeuPerfil } from '../api/perfil'
 import { REGIOES } from '../api/regioes'
 import { useAuth } from '../auth/AuthContext'
+import { Modal } from '../components/Modal'
 import { MENSAGEM_TELEFONE, formatarTelefone, somenteDigitos, telefoneValido } from '../utils/telefone'
 import './Perfil.css'
 
@@ -42,6 +43,12 @@ export function Perfil() {
   const [confirmacao, setConfirmacao] = useState('')
   const [trocando, setTrocando] = useState(false)
   const [msgSenha, setMsgSenha] = useState<{ ok: boolean; texto: string } | null>(null)
+
+  const navigate = useNavigate()
+  const [excluindoConta, setExcluindoConta] = useState(false)
+  const [senhaExclusao, setSenhaExclusao] = useState('')
+  const [apagandoConta, setApagandoConta] = useState(false)
+  const [erroExclusao, setErroExclusao] = useState('')
 
   function preencher(p: MeuPerfil) {
     setPerfil(p)
@@ -95,6 +102,26 @@ export function Perfil() {
       setMsgSenha({ ok: false, texto: mensagemErro(err, 'Não foi possível alterar a senha.') })
     } finally {
       setTrocando(false)
+    }
+  }
+
+  function abrirExclusao() {
+    setSenhaExclusao('')
+    setErroExclusao('')
+    setExcluindoConta(true)
+  }
+
+  async function excluirConta(e: FormEvent) {
+    e.preventDefault()
+    setApagandoConta(true)
+    setErroExclusao('')
+    try {
+      await perfilApi.excluirConta(senhaExclusao)
+      navigate('/feed', { replace: true })
+      sair()
+    } catch (err) {
+      setErroExclusao(mensagemErro(err, 'Não foi possível excluir a conta.'))
+      setApagandoConta(false)
     }
   }
 
@@ -164,8 +191,36 @@ export function Perfil() {
             </section>
 
             <button type="button" className="btn perfil-sair" onClick={sair}><LogOut /> Sair da conta</button>
+
+            {sessao.perfil !== 'ADMIN' && (
+              <section className="perfil-card perfil-perigo">
+                <h2>Excluir conta</h2>
+                <p className="perfil-dica">
+                  Seus dados pessoais (nome, e-mail, telefone e região) são apagados e a conta é desativada.
+                  Reservas e assinatura ativas são canceladas, e seus resíduos saem do feed. Esta ação não pode ser desfeita.
+                </p>
+                <button type="button" className="btn perfil-sair" onClick={abrirExclusao}><Trash2 /> Excluir minha conta</button>
+              </section>
+            )}
           </div>
         </div>
+      )}
+
+      {excluindoConta && (
+        <Modal titulo="Excluir minha conta" onClose={() => !apagandoConta && setExcluindoConta(false)}>
+          <form onSubmit={excluirConta} className="perfil-form">
+            <p>Tem certeza? Seus dados pessoais serão apagados e você não poderá mais entrar com esta conta.</p>
+            <label>Digite sua senha para confirmar
+              <input required type="password" autoFocus value={senhaExclusao}
+                onChange={(e) => setSenhaExclusao(e.target.value)} autoComplete="current-password" />
+            </label>
+            {erroExclusao && <p className="error" role="alert">{erroExclusao}</p>}
+            <div className="actions end">
+              <button type="button" className="btn" onClick={() => setExcluindoConta(false)} disabled={apagandoConta}>Cancelar</button>
+              <button type="submit" className="btn danger" disabled={apagandoConta || !senhaExclusao}>{apagandoConta ? 'Excluindo…' : 'Excluir conta'}</button>
+            </div>
+          </form>
+        </Modal>
       )}
     </main>
   )

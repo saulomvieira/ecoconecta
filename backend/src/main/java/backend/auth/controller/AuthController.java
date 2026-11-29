@@ -37,6 +37,13 @@ public class AuthController {
                     .body(Map.of("message", "E-mail ou senha inválidos"));
         }
 
+        if (!Boolean.TRUE.equals(usuario.get().getEmailConfirmado())) {
+            return ResponseEntity
+                    .status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("message", "Confirme seu e-mail para entrar. Enviamos um link para "
+                            + usuario.get().getEmail() + "."));
+        }
+
         String token = jwtService.gerarToken(usuario.get());
 
         return ResponseEntity.ok(Map.of(

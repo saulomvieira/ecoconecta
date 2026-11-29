@@ -183,7 +183,9 @@ O projeto utiliza **PostgreSQL 17** para persistência dos dados.
 
 O acesso ao banco é realizado por meio do Spring Data JPA e Hibernate.
 
-Durante o desenvolvimento, a configuração `ddl-auto: update` permite que o Hibernate atualize o esquema das entidades mapeadas.
+O esquema é versionado com **Flyway**: as migrações ficam em `backend/src/main/resources/db/migration` (`V1__esquema_inicial.sql`, `V2__...`) e rodam automaticamente na inicialização. O Hibernate usa `ddl-auto: validate`, ou seja, apenas confere se as entidades batem com as tabelas.
+
+Para mudar o esquema, crie um novo arquivo `V<n>__descricao.sql`; nunca altere uma migração já aplicada. Bancos criados antes do Flyway recebem a V1 como *baseline* e recebem só as migrações seguintes.
 
 O Docker Compose utiliza um volume para persistir os dados do PostgreSQL entre reinicializações dos containers.
 
