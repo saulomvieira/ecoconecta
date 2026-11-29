@@ -1,3 +1,4 @@
+import { query, type Pagina } from './paginacao'
 import { api } from './client'
 
 export interface Dashboard {
@@ -31,6 +32,7 @@ export interface Residuo {
   enderecoColeta: string
   imagemUrl: string | null
   usuarioId: number
+  usuarioNome: string
   status: StatusResiduo
   dataCadastro: string | null
 }
@@ -59,25 +61,33 @@ export interface Assinatura {
   dataFim: string | null
 }
 
+export const TAMANHO_TABELA = 10
+
 export const adminApi = {
   dashboard: () => api<Dashboard>('/admin/dashboard'),
   residuosMensais: () => api<ResiduoMensal[]>('/admin/dashboard/residuos-mensais'),
   atividades: () => api<Atividade[]>('/admin/dashboard/atividades-recentes'),
 
-  usuarios: () => api<Usuario[]>('/admin/usuarios'),
+  usuarios: (f: { busca?: string; perfil?: string; ativo?: string }, page: number) =>
+    api<Pagina<Usuario>>(`/admin/usuarios${query({ ...f, page, size: TAMANHO_TABELA })}`),
+  resumoUsuarios: () => api<{ total: number; ativos: number; administradores: number }>('/admin/usuarios/resumo'),
   alterarPerfil: (id: number, perfil: Perfil) =>
     api<Usuario>(`/admin/usuarios/${id}/perfil`, { method: 'PATCH', body: JSON.stringify({ perfil }) }),
   alterarAtivo: (id: number, ativo: boolean) =>
     api<Usuario>(`/admin/usuarios/${id}/ativo`, { method: 'PATCH', body: JSON.stringify({ ativo }) }),
 
-  residuos: () => api<Residuo[]>('/admin/residuos'),
+  residuos: (f: { busca?: string; categoria?: string; status?: string }, page: number) =>
+    api<Pagina<Residuo>>(`/admin/residuos${query({ ...f, page, size: TAMANHO_TABELA })}`),
+  resumoResiduos: () =>
+    api<{ total: number; disponiveis: number; coletados: number; categorias: string[] }>('/admin/residuos/resumo'),
   excluirResiduo: (id: number) => api<null>(`/admin/residuos/${id}`, { method: 'DELETE' }),
 
   planos: () => api<Plano[]>('/planos'),
   criarPlano: (p: PlanoForm) => api<Plano>('/planos', { method: 'POST', body: JSON.stringify(p) }),
   atualizarPlano: (id: number, p: PlanoForm) =>
     api<Plano>(`/planos/${id}`, { method: 'PUT', body: JSON.stringify(p) }),
-  assinaturas: () => api<Assinatura[]>('/admin/assinaturas'),
+  assinaturas: (f: { status?: string }, page: number) =>
+    api<Pagina<Assinatura>>(`/admin/assinaturas${query({ ...f, page, size: TAMANHO_TABELA })}`),
   cancelarAssinatura: (id: number) => api<Assinatura>(`/admin/assinaturas/${id}/cancelar`, { method: 'PATCH' }),
   renovarAssinatura: (id: number) => api<Assinatura>(`/admin/assinaturas/${id}/renovar`, { method: 'PATCH' }),
 }

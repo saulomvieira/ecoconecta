@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ApiError } from '../api/client'
 import { proximaVersao, termosApi, type TermoUso } from '../api/termos'
+import type { Pagina } from '../api/paginacao'
 import { PageHeader } from '../components/PageHeader'
+import { Paginacao } from '../components/Paginacao'
 import { RichTextEditor } from '../components/RichTextEditor'
 
 const formatarData = (iso: string) => new Date(iso).toLocaleDateString('pt-BR')
@@ -14,7 +16,7 @@ export function TermosUsoPage() {
   const [salvando, setSalvando] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
   const [sucesso, setSucesso] = useState<string | null>(null)
-  const [historico, setHistorico] = useState<TermoUso[] | null>(null)
+  const [historico, setHistorico] = useState<Pagina<TermoUso> | null>(null)
 
   const carregar = useCallback(async () => {
     setCarregando(true)
@@ -23,7 +25,6 @@ export function TermosUsoPage() {
       setAtual(termo)
       setConteudo(termo.conteudo)
     } catch (e) {
-      // 404 = ainda não há termo publicado: o admin cria a versão 1.0.
       if (!(e instanceof ApiError && e.status === 404)) {
         setErro(e instanceof ApiError ? e.message : 'Falha ao carregar os termos.')
       }
@@ -56,10 +57,10 @@ export function TermosUsoPage() {
     }
   }
 
-  async function abrirHistorico() {
+  async function abrirHistorico(page = 0) {
     setErro(null)
     try {
-      setHistorico(await termosApi.historico())
+      setHistorico(await termosApi.historico(page))
     } catch (e) {
       setErro(e instanceof ApiError ? e.message : 'Falha ao carregar o histórico.')
     }
@@ -97,7 +98,7 @@ export function TermosUsoPage() {
           * Ao salvar, uma nova versão será criada automaticamente com acréscimo incremental (v{proxima}).
         </p>
         <div className="actions">
-          <button type="button" className="btn" onClick={abrirHistorico}>
+          <button type="button" className="btn" onClick={() => abrirHistorico(0)}>
             Histórico de Versões
           </button>
           <button
@@ -122,7 +123,7 @@ export function TermosUsoPage() {
           >
             <h2>Histórico de Versões</h2>
             <ul className="history">
-              {historico.map((t) => (
+              {historico.itens.map((t) => (
                 <li key={t.id}>
                   <button
                     type="button"
@@ -142,6 +143,7 @@ export function TermosUsoPage() {
                 </li>
               ))}
             </ul>
+            <Paginacao dados={historico} onMudar={abrirHistorico} rotulo="versões" />
             <button type="button" className="btn" onClick={() => setHistorico(null)}>
               Fechar
             </button>

@@ -1,9 +1,14 @@
 package backend.termos.service;
 
+import backend.comum.Paginas;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+
 import backend.termos.model.TermoUso;
 import backend.termos.repository.TermoUsoRepository;
 import backend.usuarios.model.Usuario;
 import backend.usuarios.repository.UsuarioRepository;
+import backend.aop.SomenteAdmin;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,6 +35,7 @@ public class TermoUsoService {
     }
 
     @Transactional
+    @SomenteAdmin("Apenas administradores podem publicar termos de uso")
     public TermoUso publicar(TermoUso termo) {
         Authentication authentication =
                 SecurityContextHolder.getContext().getAuthentication();
@@ -39,13 +45,6 @@ public class TermoUsoService {
             throw new ResponseStatusException(
                     HttpStatus.UNAUTHORIZED,
                     "Autenticação necessária"
-            );
-        }
-
-        if (!"ADMIN".equals(jwt.getClaimAsString("perfil"))) {
-            throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN,
-                    "Apenas administradores podem publicar termos de uso"
             );
         }
 
@@ -85,8 +84,8 @@ public class TermoUsoService {
                         HttpStatus.NOT_FOUND, "Nenhum termo de uso publicado"));
     }
 
-    public List<TermoUso> listarHistorico() {
-        return repository.findAllByOrderByDataAtualizacaoDesc();
+    public Page<TermoUso> listarHistorico(Pageable pageable) {
+        return repository.findAllByOrderByDataAtualizacaoDesc(Paginas.semOrdem(pageable));
     }
 
     public TermoUso buscarPorId(Long id) {
@@ -95,7 +94,6 @@ public class TermoUsoService {
                         HttpStatus.NOT_FOUND, "Termo de uso não encontrado"));
     }
 
-    // "1.2" -> "1.3"
     private String proximaVersao(String versao) {
         String[] partes = versao.split("\\.");
         return partes[0] + "." + (Integer.parseInt(partes[1]) + 1);

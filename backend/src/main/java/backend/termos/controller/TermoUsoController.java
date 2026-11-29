@@ -1,5 +1,8 @@
 package backend.termos.controller;
 
+import backend.comum.PaginaResponse;
+import org.springframework.data.domain.Pageable;
+
 import backend.termos.model.TermoUso;
 import backend.termos.service.TermoUsoService;
 import jakarta.validation.Valid;
@@ -30,8 +33,8 @@ public class TermoUsoController {
     }
 
     @GetMapping
-    public List<TermoUso> listarHistorico() {
-        return service.listarHistorico();
+    public PaginaResponse<TermoUso> listarHistorico(Pageable pageable) {
+        return PaginaResponse.de(service.listarHistorico(pageable));
     }
 
     @GetMapping("/{id}")

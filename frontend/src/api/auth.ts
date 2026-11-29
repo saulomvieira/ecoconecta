@@ -5,12 +5,17 @@ export interface NovoUsuario {
   email: string
   senha: string
   regiao: string
+  telefone: string
   aceitouTermos: boolean
 }
 
 export const authApi = {
   cadastrar: (dados: NovoUsuario) =>
-    api<unknown>('/usuarios', { method: 'POST', body: JSON.stringify(dados) }),
+    api<{ emailConfirmado?: boolean }>('/usuarios', { method: 'POST', body: JSON.stringify(dados) }),
+  confirmarEmail: (token: string) =>
+    api<null>('/auth/confirmar-email', { method: 'POST', body: JSON.stringify({ token }) }),
+  reenviarConfirmacao: (email: string) =>
+    api<{ mensagem: string }>('/auth/reenviar-confirmacao', { method: 'POST', body: JSON.stringify({ email }) }),
   esqueciSenha: (email: string) =>
     api<{ mensagem: string }>('/auth/esqueci-senha', { method: 'POST', body: JSON.stringify({ email }) }),
   redefinirSenha: (token: string, novaSenha: string) =>

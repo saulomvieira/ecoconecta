@@ -46,12 +46,10 @@ public class AssinaturaController {
         return service.cancelar(id);
     }
 
-    // Renovar assinatura por mais 30 dias — somente ADMIN
     @PatchMapping("/{id}/renovar")
     public Assinatura renovar(@PathVariable Long id) {
         return service.renovar(id);
     }
-    /** As assinaturas do proprio usuario, identificadas pelo JWT. */
     @GetMapping("/minha")
     public List<MinhaAssinaturaResponse> listarMinhas() {
         return service.listarMinhas();

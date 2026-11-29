@@ -1,5 +1,8 @@
 package backend.admin.controller;
 
+import backend.comum.PaginaResponse;
+import org.springframework.data.domain.Pageable;
+
 import backend.admin.dto.ResiduoAdminResponse;
 import backend.residuos.model.Residuo;
 import backend.residuos.service.ResiduoService;
@@ -18,11 +21,17 @@ public class AdminResiduoController {
     }
 
     @GetMapping
-    public List<ResiduoAdminResponse> buscar(
+    public PaginaResponse<ResiduoAdminResponse> buscar(
             @RequestParam(required = false) String busca,
             @RequestParam(required = false) String categoria,
-            @RequestParam(required = false) String status) {
-        return service.buscarResiduosAdmin(busca, categoria, status);
+            @RequestParam(required = false) String status,
+            Pageable pageable) {
+        return service.buscarResiduosAdmin(busca, categoria, status, pageable);
+    }
+
+    @GetMapping("/resumo")
+    public ResiduoService.ResumoResiduosAdmin resumo() {
+        return service.resumoAdmin();
     }
 
     @GetMapping("/{id}")

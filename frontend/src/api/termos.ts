@@ -1,3 +1,4 @@
+import { query, type Pagina } from './paginacao'
 import { api } from './client'
 
 export interface TermoUso {
@@ -11,7 +12,7 @@ export interface TermoUso {
 
 export const termosApi = {
   atual: () => api<TermoUso>('/termos/atual'),
-  historico: () => api<TermoUso[]>('/termos'),
+  historico: (page: number) => api<Pagina<TermoUso>>(`/termos${query({ page, size: 8 })}`),
   publicar: (conteudo: string) =>
     api<TermoUso>('/termos', {
       method: 'POST',
@@ -19,7 +20,6 @@ export const termosApi = {
     }),
 }
 
-// "1.2" -> "1.3" (mesma regra do backend)
 export function proximaVersao(versao: string | null): string {
   if (!versao) return '1.0'
   const [maior, menor] = versao.split('.')

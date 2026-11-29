@@ -22,7 +22,6 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null)
 
-// Lê as claims do JWT só para a UI; quem valida de verdade é o backend.
 function lerSessao(token: string | null): Sessao | null {
   if (!token) return null
 

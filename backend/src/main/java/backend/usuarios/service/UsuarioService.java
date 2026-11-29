@@ -1,5 +1,15 @@
-
 package backend.usuarios.service;
+
+import backend.auth.service.ConfirmacaoEmailService;
+
+import backend.comum.Paginas;
+import backend.comum.TextoBusca;
+import jakarta.persistence.criteria.Predicate;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
+import java.util.ArrayList;
 
 import backend.usuarios.model.Perfil;
 import backend.usuarios.model.Usuario;
@@ -10,6 +20,7 @@ import backend.termos.model.AceiteTermo;
 import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 
+import backend.aop.SomenteAdmin;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -28,14 +39,16 @@ public class UsuarioService {
     private final UsuarioRepository repository;
     private final TermoUsoRepository termos;
     private final AceiteTermoRepository aceites;
+    private final ConfirmacaoEmailService confirmacaoEmail;
 
-    public UsuarioService(UsuarioRepository repository, TermoUsoRepository termos, AceiteTermoRepository aceites) {
+    public UsuarioService(UsuarioRepository repository, TermoUsoRepository termos, AceiteTermoRepository aceites,
+            ConfirmacaoEmailService confirmacaoEmail) {
+        this.confirmacaoEmail = confirmacaoEmail;
         this.repository = repository;
         this.termos = termos;
         this.aceites = aceites;
     }
 
-    // Cadastro público: ninguém pode escolher ser ADMIN
     @Transactional
     public Usuario cadastrar(Usuario usuario) {
 
@@ -49,6 +62,8 @@ public class UsuarioService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A senha deve ter pelo menos 8 caracteres");
         }
 
+        usuario.setTelefone(normalizarTelefone(usuario.getTelefone()));
+
         var termoAtual = termos.findFirstByAtivoTrueOrderByDataAtualizacaoDesc().orElse(null);
         if (termoAtual != null && !Boolean.TRUE.equals(usuario.getAceitouTermos())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "É necessário aceitar os termos de uso atuais");
@@ -57,6 +72,8 @@ public class UsuarioService {
         usuario.setAtivo(true);
         usuario.setPerfil(Perfil.USUARIO);
         usuario.setSenha(passwordEncoder.encode(usuario.getSenha()));
+        boolean confirmar = confirmacaoEmail.exigida();
+        usuario.setEmailConfirmado(!confirmar);
 
         Usuario salvo = repository.save(usuario);
         if (termoAtual != null) {
@@ -66,19 +83,18 @@ public class UsuarioService {
             aceite.setDataAceite(LocalDateTime.now());
             aceites.save(aceite);
         }
+        if (confirmar) {
+            confirmacaoEmail.enviar(salvo);
+        }
         return salvo;
     }
 
-    // Listar usuários - somente ADMIN
+    @SomenteAdmin
     public List<Usuario> listar() {
-
-        exigirAdmin();
 
         return repository.findAll();
     }
 
-    // Buscar usuário por ID
-    // Usuário consulta a si mesmo; ADMIN consulta qualquer usuário
     public Usuario buscarPorId(Long id) {
 
         exigirProprietarioOuAdmin(id);
@@ -90,8 +106,6 @@ public class UsuarioService {
                 ));
     }
 
-    // Atualizar dados do usuário
-    // Usuário atualiza a si mesmo; ADMIN atualiza qualquer usuário
     public Usuario atualizar(Long id, Usuario dados) {
 
         exigirProprietarioOuAdmin(id);
@@ -110,25 +124,51 @@ public class UsuarioService {
         usuario.setEmail(dados.getEmail());
         usuario.setRegiao(dados.getRegiao());
 
-        // Senha e perfil não são alterados por este endpoint
+        if (dados.getTelefone() != null) {
+            usuario.setTelefone(normalizarTelefone(dados.getTelefone()));
+        }
+
         return repository.save(usuario);
     }
 
-    // Atualizar nome, e-mail e região do usuário autenticado
-    public Usuario atualizarPerfil(String nome, String email, String regiao) {
+    public Usuario atualizarPerfil(String nome, String email, String regiao, String telefone) {
 
         Usuario dados = new Usuario();
         dados.setNome(nome);
         dados.setEmail(email);
         dados.setRegiao(regiao);
+        dados.setTelefone(telefone);
 
         return atualizar(Long.valueOf(obterJwt().getSubject()), dados);
     }
 
-    // Excluir usuário - somente ADMIN
-    public void excluir(Long id) {
+    static String normalizarTelefone(String bruto) {
 
-        exigirAdmin();
+        String digitos = bruto == null ? "" : bruto.replaceAll("\\D", "");
+
+        if (digitos.isEmpty()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "O telefone é obrigatório"
+            );
+        }
+
+        boolean valido = (digitos.length() == 10 || digitos.length() == 11)
+                && Integer.parseInt(digitos.substring(0, 2)) >= 11
+                && (digitos.length() == 10 || digitos.charAt(2) == '9');
+
+        if (!valido) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Telefone inválido. Informe o DDD e o número, por exemplo (85) 99999-9999"
+            );
+        }
+
+        return digitos;
+    }
+
+    @SomenteAdmin
+    public void excluir(Long id) {
 
         Usuario usuario = buscarPorId(id);
         if (id.toString().equals(obterJwt().getSubject())) {
@@ -138,13 +178,11 @@ public class UsuarioService {
         repository.save(usuario);
     }
 
-    // Alterar a própria senha
     public void alterarSenha(
             Long id,
             String senhaAtual,
             String novaSenha) {
 
-        // Somente o próprio usuário pode alterar sua senha
         Long usuarioAutenticadoId =
                 Long.valueOf(obterJwt().getSubject());
 
@@ -161,7 +199,6 @@ public class UsuarioService {
                         "Usuário não encontrado"
                 ));
 
-        // Verifica se a senha atual está correta
         if (senhaAtual == null ||
                 !passwordEncoder.matches(
                         senhaAtual,
@@ -174,7 +211,6 @@ public class UsuarioService {
             );
         }
 
-        // Valida o tamanho da nova senha
         if (novaSenha == null || novaSenha.length() < 8) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
@@ -182,7 +218,6 @@ public class UsuarioService {
             );
         }
 
-        // Impede reutilizar a senha atual
         if (passwordEncoder.matches(
                 novaSenha,
                 usuario.getSenha()
@@ -194,7 +229,6 @@ public class UsuarioService {
             );
         }
 
-        // Criptografa e salva a nova senha
         usuario.setSenha(
                 passwordEncoder.encode(novaSenha)
         );
@@ -202,10 +236,9 @@ public class UsuarioService {
         repository.save(usuario);
     }
 
-    // Pesquisa administrativa com filtros opcionais.
-    public List<Usuario> buscarUsuariosAdmin(String busca, String perfil) {
-        exigirAdmin();
-        String termo = busca == null ? "" : busca.trim();
+    @SomenteAdmin
+    public Page<Usuario> buscarUsuariosAdmin(String busca, String perfil, Boolean ativo, Pageable pageable) {
+        String termo = TextoBusca.normalizar(busca);
         Perfil filtro = null;
         if (perfil != null && !perfil.isBlank()) {
             try {
@@ -214,12 +247,32 @@ public class UsuarioService {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Perfil inválido");
             }
         }
-        return repository.buscarUsuarios(termo, filtro);
+        Perfil perfilFiltro = filtro;
+        Specification<Usuario> spec = (root, query, cb) -> {
+            List<Predicate> condicoes = new ArrayList<>();
+            if (!termo.isEmpty()) {
+                String padrao = TextoBusca.contem(termo);
+                condicoes.add(cb.or(
+                        cb.like(TextoBusca.semAcento(cb, root.get("nome")), padrao, '\\'),
+                        cb.like(TextoBusca.semAcento(cb, root.get("email")), padrao, '\\')));
+            }
+            if (perfilFiltro != null) condicoes.add(cb.equal(root.get("perfil"), perfilFiltro));
+            if (ativo != null) condicoes.add(cb.equal(root.get("ativo"), ativo));
+            return cb.and(condicoes.toArray(Predicate[]::new));
+        };
+        return repository.findAll(spec, Paginas.ordenado(pageable, Sort.by(Sort.Direction.DESC, "id")));
     }
 
-    // Alteração de perfil restrita ao administrador, sem permitir remover o próprio ADMIN.
+    @SomenteAdmin
+    public ResumoUsuarios resumoAdmin() {
+        return new ResumoUsuarios(repository.count(), repository.countByAtivoTrue(),
+                repository.countByPerfil(Perfil.ADMIN));
+    }
+
+    public record ResumoUsuarios(long total, long ativos, long administradores) {}
+
+    @SomenteAdmin
     public Usuario alterarPerfilAdmin(Long id, Perfil novoPerfil) {
-        exigirAdmin();
         if (novoPerfil == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Perfil obrigatório");
         }
@@ -232,9 +285,8 @@ public class UsuarioService {
         return repository.save(usuario);
     }
 
-    // Desativação preserva o histórico e impede novos logins.
+    @SomenteAdmin
     public Usuario alterarAtivoAdmin(Long id, boolean ativo) {
-        exigirAdmin();
         Usuario usuario = repository.findById(id).orElseThrow(() ->
                 new ResponseStatusException(HttpStatus.NOT_FOUND, "Usuário não encontrado"));
         if (!ativo && id.toString().equals(obterJwt().getSubject())) {
@@ -245,7 +297,6 @@ public class UsuarioService {
         return repository.save(usuario);
     }
 
-    // Verifica se o usuário é proprietário ou administrador
     private void exigirProprietarioOuAdmin(Long usuarioId) {
 
         Jwt jwt = obterJwt();
@@ -264,20 +315,6 @@ public class UsuarioService {
         }
     }
 
-    // Verifica se o usuário é administrador
-    private void exigirAdmin() {
-
-        Jwt jwt = obterJwt();
-
-        if (!"ADMIN".equals(jwt.getClaimAsString("perfil"))) {
-            throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN,
-                    "Acesso permitido apenas para administradores"
-            );
-        }
-    }
-
-    // Recupera o JWT do usuário autenticado
     private Jwt obterJwt() {
 
         Authentication authentication =

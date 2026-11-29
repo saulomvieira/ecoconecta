@@ -1,5 +1,12 @@
-
 package backend.assinaturas.service;
+
+import backend.comum.Paginas;
+import jakarta.persistence.criteria.Predicate;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
+import java.util.ArrayList;
 
 import org.springframework.transaction.annotation.Transactional;
 
@@ -13,6 +20,7 @@ import backend.planos.repository.PlanoRepository;
 import backend.usuarios.model.Usuario;
 import backend.usuarios.repository.UsuarioRepository;
 
+import backend.aop.SomenteAdmin;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -40,7 +48,6 @@ public class AssinaturaService {
         this.planoRepository = planoRepository;
     }
 
-    // Criar assinatura
     public Assinatura cadastrar(Assinatura assinatura) {
 
         if (assinatura == null) {
@@ -85,16 +92,40 @@ public class AssinaturaService {
         return repository.save(assinatura);
     }
 
-    // Listar todas: apenas ADMIN
+    @SomenteAdmin("Operação permitida apenas para administradores")
     public List<Assinatura> listar(StatusAssinatura status) {
-        exigirAdmin();
 
         return status == null
                 ? repository.findAll()
                 : repository.findByStatus(status);
     }
 
-    // Consultar: proprietário ou ADMIN
+    @SomenteAdmin("Operação permitida apenas para administradores")
+    public Page<Assinatura> listarAdmin(Long usuarioId, Long planoId, StatusAssinatura status,
+            Pageable pageable) {
+        LocalDate hoje = LocalDate.now();
+        Specification<Assinatura> spec = (root, query, cb) -> {
+            List<Predicate> condicoes = new ArrayList<>();
+            if (usuarioId != null) condicoes.add(cb.equal(root.get("usuario").get("id"), usuarioId));
+            if (planoId != null) condicoes.add(cb.equal(root.get("plano").get("id"), planoId));
+            if (status == StatusAssinatura.ATIVA) {
+                condicoes.add(cb.equal(root.get("status"), StatusAssinatura.ATIVA));
+                condicoes.add(cb.or(cb.isNull(root.get("dataFim")),
+                        cb.greaterThan(root.<LocalDate>get("dataFim"), hoje)));
+            } else if (status == StatusAssinatura.EXPIRADA) {
+                condicoes.add(cb.or(
+                        cb.equal(root.get("status"), StatusAssinatura.EXPIRADA),
+                        cb.and(cb.equal(root.get("status"), StatusAssinatura.ATIVA),
+                                cb.lessThanOrEqualTo(root.<LocalDate>get("dataFim"), hoje))));
+            } else if (status != null) {
+                condicoes.add(cb.equal(root.get("status"), status));
+            }
+            return cb.and(condicoes.toArray(Predicate[]::new));
+        };
+        return repository.findAll(spec, Paginas.ordenado(pageable,
+                Sort.by(Sort.Direction.DESC, "dataInicio").and(Sort.by(Sort.Direction.DESC, "id"))));
+    }
+
     public Assinatura buscarPorId(Long id) {
 
         Assinatura assinatura = repository.findById(id)
@@ -110,10 +141,8 @@ public class AssinaturaService {
         return assinatura;
     }
 
-    // Atualizar plano/status: apenas ADMIN
+    @SomenteAdmin("Operação permitida apenas para administradores")
     public Assinatura atualizar(Long id, Assinatura dados) {
-
-        exigirAdmin();
 
         Assinatura assinatura = buscarPorId(id);
 
@@ -142,7 +171,6 @@ public class AssinaturaService {
         return repository.save(assinatura);
     }
 
-    // Cancelar: proprietário ou ADMIN
     public Assinatura cancelar(Long id) {
 
         Assinatura assinatura = buscarPorId(id);
@@ -159,7 +187,6 @@ public class AssinaturaService {
         return repository.save(assinatura);
     }
 
-    // Verificar se uma assinatura venceu
     private boolean verificarExpiracao(Assinatura assinatura) {
 
         if (assinatura.getStatus() != StatusAssinatura.ATIVA) {
@@ -181,10 +208,8 @@ public class AssinaturaService {
         return false;
     }
 
-    // Renovar assinatura por mais 30 dias — somente ADMIN
+    @SomenteAdmin("Operação permitida apenas para administradores")
     public Assinatura renovar(Long id) {
-
-        exigirAdmin();
 
         Assinatura assinatura = repository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(
@@ -217,8 +242,6 @@ public class AssinaturaService {
 
         LocalDate hoje = LocalDate.now();
 
-        // Se ainda estiver válida, acrescenta 30 dias ao vencimento atual.
-        // Caso contrário, inicia um novo período a partir de hoje.
         LocalDate base = assinatura.getDataFim() != null
                 && assinatura.getDataFim().isAfter(hoje)
                 ? assinatura.getDataFim()
@@ -310,16 +333,6 @@ public class AssinaturaService {
         }
     }
 
-    private void exigirAdmin() {
-
-        if (!ehAdmin()) {
-            throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN,
-                    "Operação permitida apenas para administradores"
-            );
-        }
-    }
-    /** Consulta o historico da conta autenticada, sem expor dados do usuario. */
     @Transactional
     public List<MinhaAssinaturaResponse> listarMinhas() {
         Long usuarioId = Long.valueOf(obterJwt().getSubject());

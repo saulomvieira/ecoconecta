@@ -14,10 +14,13 @@ import java.time.LocalDateTime;
 @NoArgsConstructor
 public class Reserva {
 
+    public static final int DIAS_VALIDADE = 7;
+
     public enum StatusReserva {
         RESERVADA,
         COLETADA,
-        CANCELADA
+        CANCELADA,
+        EXPIRADA
     }
 
     @Id
@@ -38,4 +41,10 @@ public class Reserva {
 
     @Column(name = "data_reserva", nullable = false)
     private LocalDateTime dataReserva;
+
+    @Column(name = "data_expiracao")
+    private LocalDateTime dataExpiracao;
+
+    @Column(name = "data_coleta")
+    private LocalDateTime dataColeta;
 }

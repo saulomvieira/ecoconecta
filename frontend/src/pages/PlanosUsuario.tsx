@@ -99,7 +99,6 @@ export function PlanosUsuario() {
 
   const planosVisiveis = useMemo(() => {
     const planosAtivos = planos.filter((plano) => plano.ativo)
-    // Mesmo se for desativado no painel admin, o plano do usuário continua visível.
     if (assinaturaAtiva && !planosAtivos.some((plano) => plano.id === assinaturaAtiva.planoId)) {
       const anterior = planos.find((plano) => plano.id === assinaturaAtiva.planoId)
       if (anterior) planosAtivos.push(anterior)
@@ -115,7 +114,6 @@ export function PlanosUsuario() {
     if (!usuarioId || processando || carregando || erro) return
     if (plano.preco === 0) return
 
-    // O backend só permite uma assinatura ativa por usuário.
     if (assinaturaAtiva) {
       setErro('Para trocar de plano, cancele primeiro a assinatura atual.')
       return

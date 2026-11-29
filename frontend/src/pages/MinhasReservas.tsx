@@ -1,9 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { mensagemErro } from '../api/admin'
-import { cancelarReserva, listarMinhasReservas, type Reserva, type StatusReserva } from '../api/reservas'
+import { cancelarReserva, listarMinhasReservas, resumoMinhasReservas, type Reserva, type StatusReserva } from '../api/reservas'
 import { IconeCategoria } from '../components/IconeCategoria'
 import { Modal } from '../components/Modal'
+import { Paginacao } from '../components/Paginacao'
+import { useCarregar } from '../components/useCarregar'
+import { usePaginado } from '../components/usePaginado'
 
 type Filtro = 'TODAS' | StatusReserva
 
@@ -12,12 +15,14 @@ const FILTROS: { valor: Filtro; titulo: string }[] = [
   { valor: 'RESERVADA', titulo: 'Ativas' },
   { valor: 'COLETADA', titulo: 'Concluídas' },
   { valor: 'CANCELADA', titulo: 'Canceladas' },
+  { valor: 'EXPIRADA', titulo: 'Expiradas' },
 ]
 
 const STATUS: Record<StatusReserva, { rotulo: string; classe: string }> = {
   RESERVADA: { rotulo: 'Ativa', classe: 'disponivel' },
   COLETADA: { rotulo: 'Concluída', classe: 'coletado' },
   CANCELADA: { rotulo: 'Cancelada', classe: 'cancelado' },
+  EXPIRADA: { rotulo: 'Expirada', classe: 'cancelado' },
 }
 
 const VAZIO: Record<Filtro, string> = {
@@ -25,6 +30,7 @@ const VAZIO: Record<Filtro, string> = {
   RESERVADA: 'Você não possui reservas ativas.',
   COLETADA: 'Você ainda não possui reservas concluídas.',
   CANCELADA: 'Você não possui reservas canceladas.',
+  EXPIRADA: 'Você não possui reservas expiradas.',
 }
 
 function dataCurta(iso: string): string {
@@ -32,27 +38,13 @@ function dataCurta(iso: string): string {
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })
 }
 
-export function MinhasReservas({ onContagem }: { onContagem?: (n: number) => void }) {
-  const [reservas, setReservas] = useState<Reserva[]>([])
+export function MinhasReservas() {
   const [filtro, setFiltro] = useState<Filtro>('TODAS')
-  const [carregando, setCarregando] = useState(true)
-  const [erro, setErro] = useState('')
+  const lista = usePaginado((page) => listarMinhasReservas(filtro === 'TODAS' ? undefined : filtro, page), [filtro])
+  const resumo = useCarregar(resumoMinhasReservas)
   const [cancelando, setCancelando] = useState<Reserva | null>(null)
   const [processando, setProcessando] = useState(false)
   const [erroCancelar, setErroCancelar] = useState('')
-
-  useEffect(() => {
-    let ativo = true
-    listarMinhasReservas()
-      .then((dados) => {
-        if (!ativo) return
-        setReservas(dados)
-        onContagem?.(dados.length)
-      })
-      .catch(() => ativo && setErro('Não foi possível carregar suas reservas.'))
-      .finally(() => ativo && setCarregando(false))
-    return () => { ativo = false }
-  }, [onContagem])
 
   async function confirmarCancelamento() {
     if (!cancelando) return
@@ -60,8 +52,9 @@ export function MinhasReservas({ onContagem }: { onContagem?: (n: number) => voi
     setErroCancelar('')
     try {
       await cancelarReserva(cancelando.id)
-      setReservas((atual) => atual.map((r) => (r.id === cancelando.id ? { ...r, status: 'CANCELADA' } : r)))
       setCancelando(null)
+      lista.recarregar()
+      await resumo.recarregar()
     } catch (e) {
       setErroCancelar(mensagemErro(e, 'Não foi possível cancelar a reserva.'))
     } finally {
@@ -69,10 +62,10 @@ export function MinhasReservas({ onContagem }: { onContagem?: (n: number) => voi
     }
   }
 
-  const contagem = (f: Filtro) => (f === 'TODAS' ? reservas.length : reservas.filter((r) => r.status === f).length)
-  const visiveis = reservas
-    .filter((r) => filtro === 'TODAS' || r.status === filtro)
-    .sort((a, b) => new Date(b.dataReserva).getTime() - new Date(a.dataReserva).getTime())
+  const contagem = (f: Filtro) => resumo.dados?.[f] ?? 0
+  const visiveis = lista.itens
+  const carregando = lista.carregando && !lista.dados
+  const erro = lista.erro
 
   if (carregando) return <p className="muted">Carregando…</p>
   if (erro) return <p className="error" role="alert">{erro}</p>
@@ -103,6 +96,12 @@ export function MinhasReservas({ onContagem }: { onContagem?: (n: number) => voi
                   <div className="mr-texto">
                     <strong>{residuo.nome} - {residuo.quantidade} {residuo.unidadeMedida}</strong>
                     <span>{residuo.enderecoColeta}</span>
+                    {reserva.status === 'RESERVADA' && reserva.dataExpiracao && (
+                      <span className="mr-prazo">Reserva válida até {dataCurta(reserva.dataExpiracao)}</span>
+                    )}
+                    {reserva.status === 'EXPIRADA' && (
+                      <span>Prazo encerrado: o resíduo voltou para o feed.</span>
+                    )}
                   </div>
                 </div>
                 <span className="mr-coluna mr-regiao">{residuo.regiao}</span>
@@ -119,6 +118,7 @@ export function MinhasReservas({ onContagem }: { onContagem?: (n: number) => voi
           })}
         </ul>
       )}
+      <Paginacao dados={lista.dados} onMudar={lista.irPara} rotulo="reservas" />
 
       {cancelando && (
         <Modal titulo="Cancelar reserva" onClose={() => !processando && setCancelando(null)}>

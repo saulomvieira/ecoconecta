@@ -1,4 +1,3 @@
-
 package backend.usuarios.controller;
 
 import backend.usuarios.model.Usuario;
@@ -20,25 +19,21 @@ public class UsuarioController {
         this.service = service;
     }
 
-    // Cadastrar usuário
     @PostMapping
     public Usuario cadastrar(@Valid @RequestBody Usuario usuario) {
         return service.cadastrar(usuario);
     }
 
-    // Listar usuários
     @GetMapping
     public List<Usuario> listar() {
         return service.listar();
     }
 
-    // Buscar usuário por ID
     @GetMapping("/{id}")
     public Usuario buscarPorId(@PathVariable Long id) {
         return service.buscarPorId(id);
     }
 
-    // Atualizar dados do usuário
     @PutMapping("/{id}")
     public Usuario atualizar(
             @PathVariable Long id,
@@ -47,13 +42,11 @@ public class UsuarioController {
         return service.atualizar(id, usuario);
     }
 
-    // Excluir usuário
     @DeleteMapping("/{id}")
     public void excluir(@PathVariable Long id) {
         service.excluir(id);
     }
 
-    // Alterar a senha do próprio usuário
     @PatchMapping("/{id}/senha")
     public ResponseEntity<Void> alterarSenha(
             @PathVariable Long id,
@@ -68,7 +61,6 @@ public class UsuarioController {
         return ResponseEntity.noContent().build();
     }
 
-    // Dados necessários para alterar a senha
     public record AlterarSenhaRequest(
             String senhaAtual,
             String novaSenha

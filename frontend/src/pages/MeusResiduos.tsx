@@ -1,13 +1,17 @@
 import { useEffect, useState } from 'react'
 import { Navigate, useSearchParams } from 'react-router-dom'
-import { Lock, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Download, Lock, Pencil, Plus, Trash2 } from 'lucide-react'
 import { mensagemErro } from '../api/admin'
-import { confirmarColeta, listarMinhasReservas, listarReservasRecebidas, type ReservaRecebida } from '../api/reservas'
-import { excluirResiduo, listarFeed, type ResiduoDisponibilidade } from '../api/residuos'
+import { confirmarColeta, estenderReserva, listarReservasRecebidas, resumoMinhasReservas, type ReservaRecebida } from '../api/reservas'
+import { excluirResiduo, listarMeusResiduos, type ResiduoDisponibilidade } from '../api/residuos'
 import { useAuth } from '../auth/AuthContext'
+import { ExportarRelatorio } from '../components/ExportarRelatorio'
 import { IconeCategoria } from '../components/IconeCategoria'
 import { Modal } from '../components/Modal'
+import { Paginacao } from '../components/Paginacao'
+import { usePaginado } from '../components/usePaginado'
 import { STATUS_RESIDUO } from '../utils/residuo'
+import { formatarTelefone } from '../utils/telefone'
 import { CadastrarResiduo } from './CadastrarResiduo'
 import { MinhasReservas } from './MinhasReservas'
 import './MeusResiduos.css'
@@ -23,10 +27,11 @@ export function MeusResiduos() {
   const usuarioId = sessao?.id
   const [params, setParams] = useSearchParams()
   const aba = params.get('aba') === 'reservas' ? 'reservas' : 'publicados'
-  const [itens, setItens] = useState<ResiduoDisponibilidade[]>([])
+  const lista = usePaginado((page) => listarMeusResiduos(page), [usuarioId])
+  const itens = lista.itens
+  const carregando = lista.carregando && !lista.dados
+  const erro = lista.erro
   const [reservas, setReservas] = useState(0)
-  const [carregando, setCarregando] = useState(true)
-  const [erro, setErro] = useState('')
   const [formulario, setFormulario] = useState<{ item?: ResiduoDisponibilidade } | null>(null)
   const [excluindo, setExcluindo] = useState<ResiduoDisponibilidade | null>(null)
   const [erroExcluir, setErroExcluir] = useState('')
@@ -35,24 +40,27 @@ export function MeusResiduos() {
   const [confirmando, setConfirmando] = useState<ReservaRecebida | null>(null)
   const [erroConfirmar, setErroConfirmar] = useState('')
   const [coletando, setColetando] = useState(false)
+  const [estendendo, setEstendendo] = useState<number | null>(null)
+  const [erroEstender, setErroEstender] = useState('')
+  const [exportando, setExportando] = useState(false)
 
-  const [versao, setVersao] = useState(0)
-  const recarregar = () => setVersao((v) => v + 1)
+  const recarregar = lista.recarregar
+
+  const idsDaPagina = itens.map((i) => i.residuo.id).join(',')
+  useEffect(() => {
+    let ativo = true
+    const ids = idsDaPagina ? idsDaPagina.split(',').map(Number) : []
+    listarReservasRecebidas(ids)
+      .then((dados) => ativo && setRecebidas(Object.fromEntries(dados.map((r) => [r.residuoId, r]))))
+      .catch(() => {})
+    return () => { ativo = false }
+  }, [idsDaPagina, lista.dados])
 
   useEffect(() => {
     let ativo = true
-    Promise.all([listarFeed(), listarMinhasReservas().catch(() => []), listarReservasRecebidas().catch(() => [])])
-      .then(([feed, minhas, recebidasApi]) => {
-        if (!ativo) return
-        setRecebidas(Object.fromEntries(recebidasApi.map((r) => [r.residuoId, r])))
-        setItens(feed.filter((i) => i.residuo.usuario?.id === usuarioId))
-        setReservas(minhas.length)
-        setErro('')
-      })
-      .catch((e) => ativo && setErro(mensagemErro(e, 'Não foi possível carregar seus resíduos.')))
-      .finally(() => ativo && setCarregando(false))
+    resumoMinhasReservas().then((r) => ativo && setReservas(r.TODAS)).catch(() => {})
     return () => { ativo = false }
-  }, [usuarioId, versao])
+  }, [usuarioId])
 
   async function confirmarExclusao() {
     if (!excluindo) return
@@ -84,6 +92,20 @@ export function MeusResiduos() {
     }
   }
 
+  async function estender(reserva: ReservaRecebida) {
+    setEstendendo(reserva.id)
+    setErroEstender('')
+    try {
+      const atualizada = await estenderReserva(reserva.id)
+      setRecebidas((atual) => ({ ...atual, [atualizada.residuoId]: atualizada }))
+    } catch (e) {
+      setErroEstender(mensagemErro(e, 'Não foi possível estender a reserva.'))
+      recarregar()
+    } finally {
+      setEstendendo(null)
+    }
+  }
+
   function aoSalvar() {
     setFormulario(null)
     recarregar()
@@ -95,21 +117,27 @@ export function MeusResiduos() {
     <main className="meus-residuos">
       <div className="meus-residuos-topo">
         <h1>Meus resíduos</h1>
-        <button type="button" className="meus-residuos-novo" onClick={() => { setParams({}); setFormulario({}) }}>
-          <Plus /> Novo resíduo
-        </button>
+        <div className="meus-residuos-botoes">
+          <button type="button" className="meus-residuos-exportar" onClick={() => setExportando(true)}>
+            <Download /> Exportar CSV
+          </button>
+          <button type="button" className="meus-residuos-novo" onClick={() => { setParams({}); setFormulario({}) }}>
+            <Plus /> Novo resíduo
+          </button>
+        </div>
       </div>
 
       <div className="meus-residuos-abas" role="tablist">
-        <button type="button" role="tab" aria-selected={aba === 'publicados'} className={`aba${aba === 'publicados' ? ' ativa' : ''}`} onClick={() => setParams({})}>Publicados por mim ({itens.length})</button>
+        <button type="button" role="tab" aria-selected={aba === 'publicados'} className={`aba${aba === 'publicados' ? ' ativa' : ''}`} onClick={() => setParams({})}>Publicados por mim ({lista.dados?.totalItens ?? 0})</button>
         <button type="button" role="tab" aria-selected={aba === 'reservas'} className={`aba${aba === 'reservas' ? ' ativa' : ''}`} onClick={() => setParams({ aba: 'reservas' })}>Minhas reservas ({reservas})</button>
       </div>
 
       {aba === 'reservas' ? (
-        <MinhasReservas onContagem={setReservas} />
+        <MinhasReservas />
       ) : (
         <>
       {erro && <p className="error" role="alert">{erro}</p>}
+      {erroEstender && <p className="error" role="alert">{erroEstender}</p>}
       {carregando && !erro && <p className="muted">Carregando…</p>}
       {!carregando && !erro && itens.length === 0 && (
         <p className="meus-residuos-vazio">Você ainda não publicou nenhum resíduo. Clique em “Novo resíduo” para começar.</p>
@@ -119,7 +147,9 @@ export function MeusResiduos() {
         {itens.map(({ residuo, status }) => {
           const info = STATUS_RESIDUO[status] ?? STATUS_RESIDUO.DISPONIVEL
           const finalizado = status === 'COLETADO'
-          const reserva = status === 'RESERVADO' ? recebidas[residuo.id] : undefined
+          const recebida = recebidas[residuo.id]
+          const reserva = status === 'RESERVADO' && recebida?.status === 'RESERVADA' ? recebida : undefined
+          const coleta = finalizado && recebida?.status === 'COLETADA' ? recebida : undefined
           return (
             <li key={residuo.id} className="meus-residuos-item">
               <div className="mr-principal">
@@ -127,12 +157,36 @@ export function MeusResiduos() {
                 <div className="mr-texto">
                   <strong>{residuo.nome} - {residuo.quantidade} {residuo.unidadeMedida}</strong>
                   <span>{residuo.enderecoColeta}</span>
+                  {reserva && (
+                    <span className="mr-contato">
+                      Reservado por {reserva.reservadoPor} ·{' '}
+                      {reserva.telefone
+                        ? <a href={`tel:+55${reserva.telefone}`}>{formatarTelefone(reserva.telefone)}</a>
+                        : 'telefone não informado'}
+                      {' '}· até <b>{dataCurta(reserva.dataExpiracao)}</b>
+                    </span>
+                  )}
+                  {coleta && (
+                    <span className="mr-contato">
+                      Coletado por {coleta.reservadoPor} ·{' '}
+                      {coleta.telefone
+                        ? <a href={`tel:+55${coleta.telefone}`}>{formatarTelefone(coleta.telefone)}</a>
+                        : 'telefone não informado'}
+                      {coleta.dataColeta && <> · em <b>{dataCurta(coleta.dataColeta)}</b></>}
+                    </span>
+                  )}
                 </div>
               </div>
               <span className="mr-coluna mr-regiao">{residuo.regiao}</span>
               <span className="mr-coluna"><span className={`mr-status ${info.classe}`}>{info.rotulo}</span></span>
               <span className="mr-coluna mr-data">{dataCurta(residuo.dataCadastro)}</span>
               <div className="mr-acoes">
+                {reserva && (
+                  <button type="button" className="mr-estender" disabled={estendendo === reserva.id}
+                    title="Dar mais 7 dias para a pessoa coletar" onClick={() => estender(reserva)}>
+                    {estendendo === reserva.id ? 'Estendendo…' : '+7 dias'}
+                  </button>
+                )}
                 {reserva && (
                   <button type="button" className="mr-confirmar" onClick={() => { setErroConfirmar(''); setConfirmando(reserva) }}>Confirmar coleta</button>
                 )}
@@ -149,8 +203,13 @@ export function MeusResiduos() {
           )
         })}
       </ul>
+      <Paginacao dados={lista.dados} onMudar={lista.irPara} rotulo="resíduos" />
 
         </>
+      )}
+
+      {exportando && (
+        <ExportarRelatorio tipoInicial={aba === 'reservas' ? 'COLETADAS' : 'CADASTRADAS'} onClose={() => setExportando(false)} />
       )}
 
       {formulario && <CadastrarResiduo residuo={formulario.item?.residuo} onClose={() => setFormulario(null)} onSalvo={aoSalvar} />}

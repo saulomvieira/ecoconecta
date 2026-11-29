@@ -1,12 +1,12 @@
-
 package backend.residuos.controller;
+
+import backend.comum.PaginaResponse;
+import org.springframework.data.domain.Pageable;
 
 import backend.residuos.model.Residuo;
 import backend.residuos.service.ResiduoService;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.oauth2.jwt.Jwt;
 import backend.residuos.dto.ResiduoDisponibilidadeResponse;
 
 import java.util.List;
@@ -31,24 +31,23 @@ public class ResiduoController {
         return service.listar();
     }
 
-    // Consultar disponibilidade de um resíduo
     @GetMapping("/{id}/disponibilidade")
     public ResiduoDisponibilidadeResponse consultarDisponibilidade(
             @PathVariable Long id) {
 
-        return service.consultarDisponibilidade(id);
+        return service.consultarDisponibilidadePublica(id);
     }
 
-    // Listar resíduos publicados pelo usuário autenticado
     @GetMapping("/meus")
-    public List<Residuo> listarMeusResiduos(
-            @AuthenticationPrincipal Jwt jwt) {
-
-        Long usuarioId = Long.valueOf(jwt.getSubject());
-        return service.listarPorUsuario(usuarioId);
+    public PaginaResponse<ResiduoDisponibilidadeResponse> listarMeusResiduos(Pageable pageable) {
+        return service.listarMeus(pageable);
     }
 
-    // Filtrar resíduos por região
+    @GetMapping("/filtros")
+    public ResiduoService.FiltrosFeed filtrosDoFeed() {
+        return service.filtrosDoFeed();
+    }
+
     @GetMapping("/regiao")
     public List<Residuo> listarPorRegiao(
             @RequestParam String nome) {
@@ -56,7 +55,6 @@ public class ResiduoController {
         return service.listarPorRegiao(nome);
     }
 
-    // Listar resíduos mais recentes
     @GetMapping("/recentes")
     public List<Residuo> listarRecentes() {
         return service.listarRecentes();
@@ -80,12 +78,16 @@ public class ResiduoController {
         service.excluir(id);
     }
 
-    // Listar feed com filtro ou priorização por região
     @GetMapping("/feed")
-    public List<ResiduoDisponibilidadeResponse> listarFeed(
+    public PaginaResponse<ResiduoDisponibilidadeResponse> listarFeed(
             @RequestParam(required = false) String regiao,
-            @RequestParam(defaultValue = "false") boolean priorizarRegiao) {
+            @RequestParam(defaultValue = "false") boolean priorizarRegiao,
+            @RequestParam(required = false) String busca,
+            @RequestParam(required = false) String categoria,
+            @RequestParam(defaultValue = "false") boolean somenteDisponiveis,
+            Pageable pageable) {
 
-        return service.listarFeed(regiao, priorizarRegiao);
+        return service.listarFeed(regiao, priorizarRegiao, busca, categoria,
+                somenteDisponiveis, pageable);
     }
 }

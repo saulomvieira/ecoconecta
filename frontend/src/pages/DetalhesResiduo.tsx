@@ -3,7 +3,8 @@ import { Archive, MapPin, User, X } from 'lucide-react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { perfilApi, type MeuPerfil } from '../api/perfil'
 import { solicitarReserva } from '../api/reservas'
-import type { ResiduoDisponibilidade } from '../api/residuos'
+import { ApiError } from '../api/client'
+import { consultarResiduo, type ResiduoDisponibilidade } from '../api/residuos'
 import { useAuth } from '../auth/AuthContext'
 import { IconeCategoria } from '../components/IconeCategoria'
 import { LimiteColetas, type TipoLimite } from '../components/LimiteColetas'
@@ -30,13 +31,10 @@ function avisoDoPlano(perfil: MeuPerfil | null): { texto: string; limite: boolea
 }
 
 interface Props {
-  residuos: ResiduoDisponibilidade[]
-  carregando: boolean
-  erro: string
   onReservado: (residuoId: number) => void
 }
 
-export function DetalhesResiduo({ residuos, carregando, erro, onReservado }: Props) {
+export function DetalhesResiduo({ onReservado }: Props) {
   const { id } = useParams<{ id: string }>()
   const { sessao } = useAuth()
   const navigate = useNavigate()
@@ -50,7 +48,24 @@ export function DetalhesResiduo({ residuos, carregando, erro, onReservado }: Pro
   const [limiteAtingido, setLimiteAtingido] = useState<TipoLimite | null>(null)
 
   const fechar = () => navigate('/feed')
-  const item = residuos.find(({ residuo }) => String(residuo.id) === id) ?? null
+  const [busca, setBusca] = useState<{ item: ResiduoDisponibilidade | null; erro: string } | null>(null)
+  const carregando = busca === null
+  const item = busca?.item ?? null
+  const erro = busca?.erro ?? ''
+
+  useEffect(() => {
+    if (!id) return
+    let ativo = true
+    consultarResiduo(id)
+      .then((dados) => ativo && setBusca({ item: dados, erro: '' }))
+      .catch((e) => {
+        if (!ativo) return
+        setBusca(e instanceof ApiError && e.status === 404
+          ? { item: null, erro: '' }
+          : { item: null, erro: 'Não foi possível carregar o resíduo.' })
+      })
+    return () => { ativo = false }
+  }, [id])
 
   const logado = sessao != null
   useEffect(() => {
@@ -97,6 +112,7 @@ export function DetalhesResiduo({ residuos, carregando, erro, onReservado }: Pro
     try {
       await solicitarReserva(sessao.id, item.residuo.id)
       setReservaRealizada(true)
+      setBusca({ item: { ...item, status: 'RESERVADO' }, erro: '' })
       onReservado(item.residuo.id)
     } catch (error) {
       const mensagem = error instanceof Error ? error.message : ''

@@ -10,6 +10,7 @@ import { EsqueciSenha } from './pages/EsqueciSenha'
 import { Login } from './pages/Login'
 import { PlanosPage } from './pages/Planos'
 import { RedefinirSenha } from './pages/RedefinirSenha'
+import { ConfirmarEmail } from './pages/ConfirmarEmail'
 import { ResiduosPage } from './pages/Residuos'
 import { TermosUsoPage } from './pages/TermosUso'
 import { UsuariosPage } from './pages/Usuarios'
@@ -41,8 +42,8 @@ export default function App() {
           <Route path="/cadastro" element={<Cadastro />} />
           <Route path="/esqueci-senha" element={<EsqueciSenha />} />
           <Route path="/redefinir-senha" element={<RedefinirSenha />} />
+          <Route path="/confirmar-email" element={<ConfirmarEmail />} />
 
-          {/* Área dos usuários */}
           <Route element={<UserNavbar />}>
             <Route path="/perfil" element={<Perfil />} />
             <Route path="/planos" element={<PlanosUsuario />} />
@@ -52,7 +53,6 @@ export default function App() {
             <Route path="/minhas-reservas" element={<Navigate to="/meus-residuos?aba=reservas" replace />} />
           </Route>
 
-          {/* Área administrativa */}
           <Route
             path="/admin"
             element={

@@ -1,11 +1,18 @@
-
 package backend.residuos.service;
+
+import backend.comum.PaginaResponse;
+import backend.comum.Paginas;
+import backend.residuos.repository.ResiduoFiltros;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 
 import backend.residuos.model.Residuo;
 import backend.residuos.repository.ResiduoRepository;
 import backend.usuarios.model.Usuario;
 import backend.usuarios.repository.UsuarioRepository;
 
+import backend.aop.SomenteAdmin;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -20,13 +27,18 @@ import java.util.Set;
 import java.util.HashMap;
 import java.util.stream.Collectors;
 import backend.reservas.model.Reserva;
+import backend.reservas.service.ReservaService;
 
 import java.util.List;
 
 @Service
 public class ResiduoService {
 
+    private static final Sort MAIS_RECENTES = Sort.by(
+            Sort.Order.desc("dataCadastro").nullsLast(), Sort.Order.desc("id"));
+
     private final ReservaRepository reservaRepository;
+    private final ReservaService reservaService;
     private final ResiduoRepository repository;
     private final UsuarioRepository usuarioRepository;
 
@@ -34,17 +46,17 @@ public class ResiduoService {
     public ResiduoService(
             ResiduoRepository repository,
             UsuarioRepository usuarioRepository,
-            ReservaRepository reservaRepository) {
+            ReservaRepository reservaRepository,
+            ReservaService reservaService) {
 
         this.repository = repository;
         this.usuarioRepository = usuarioRepository;
         this.reservaRepository = reservaRepository;
+        this.reservaService = reservaService;
     }
 
-     // Cadastrar resíduo
     public Residuo cadastrar(Residuo residuo) {
 
-        // Identifica o usuário pelo token JWT
         Jwt jwt = obterJwt();
         Long usuarioId = Long.valueOf(jwt.getSubject());
 
@@ -54,21 +66,17 @@ public class ResiduoService {
                         "Usuário não encontrado"
                 ));
 
-        // Impede informar um ID para sobrescrever outro resíduo
         residuo.setId(null);
 
-        // Associa o resíduo ao usuário autenticado
         residuo.setUsuario(usuario);
 
         return repository.save(residuo);
     }
 
-    // Listar resíduos disponíveis para consulta
     public List<Residuo> listar() {
         return repository.findAll();
     }
 
-    // Consultar resíduo
     public Residuo buscarPorId(Long id) {
         return repository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(
@@ -76,14 +84,13 @@ public class ResiduoService {
                         "Resíduo não encontrado"
                 ));
     }
-    // Atualizar resíduo
     public Residuo atualizar(Long id, Residuo dados) {
 
         Residuo residuo = buscarPorId(id);
-        // Somente o proprietário ou ADMIN pode atualizar
         exigirProprietarioOuAdmin(residuo.getUsuario().getId());
 
-        // Impede alterar resíduos reservados ou coletados
+        reservaService.expirarVencidas();
+
         boolean indisponivel = reservaRepository.existsByResiduoIdAndStatusIn(
                 id,
                 List.of(
@@ -108,20 +115,15 @@ public class ResiduoService {
         residuo.setEnderecoColeta(dados.getEnderecoColeta());
         residuo.setImagemUrl(dados.getImagemUrl());
 
-        // O proprietário não pode ser alterado
         return repository.save(residuo);
     }
 
-
-    // Excluir resíduo
     public void excluir(Long id) {
 
         Residuo residuo = buscarPorId(id);
 
-        // Somente o proprietário ou ADMIN pode excluir
         exigirProprietarioOuAdmin(residuo.getUsuario().getId());
 
-        // Impede excluir resíduos que possuem histórico de reservas
         if (reservaRepository.existsByResiduoId(id)) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
@@ -132,12 +134,6 @@ public class ResiduoService {
         repository.delete(residuo);
     }
 
-    // Listar resíduos publicados por um usuário
-    public List<Residuo> listarPorUsuario(Long usuarioId) {
-        return repository.findByUsuarioId(usuarioId);
-    }
-
-    // Listar resíduos de uma região
     public List<Residuo> listarPorRegiao(String regiao) {
         if (regiao == null || regiao.isBlank()) {
             throw new ResponseStatusException(
@@ -146,103 +142,62 @@ public class ResiduoService {
             );
         }
 
-        return repository.findByRegiaoIgnoreCase(regiao.trim());
+        return repository.findByRegiaoIgnoreCaseAndUsuarioAtivoTrue(regiao.trim());
     }
 
-    // Listar resíduos mais recentes
     public List<Residuo> listarRecentes() {
-        return repository.findAllByOrderByIdDesc();
+        return repository.findByUsuarioAtivoTrueOrderByIdDesc();
     }
 
-    // Listar feed de resíduos com disponibilidade e prioridade por região
-    public List<ResiduoDisponibilidadeResponse> listarFeed(
-            String regiao,
-            boolean priorizarRegiao) {
+    public PaginaResponse<ResiduoDisponibilidadeResponse> listarFeed(
+            String regiao, boolean priorizarRegiao, String busca, String categoria,
+            boolean somenteDisponiveis, Pageable pageable) {
 
-        List<Residuo> residuos;
+        reservaService.expirarVencidas();
 
-        if (regiao != null && !regiao.isBlank()) {
+        Specification<Residuo> spec = ResiduoFiltros.deDonosAtivos()
+                .and(ResiduoFiltros.nomeContem(busca))
+                .and(ResiduoFiltros.daCategoria(categoria));
+        if (somenteDisponiveis) {
+            spec = spec.and(ResiduoFiltros.comSituacao("DISPONIVEL"));
+        }
 
-            String regiaoNormalizada = regiao.trim();
-
-            if (priorizarRegiao) {
-                // Exibe todas as regiões, priorizando a selecionada
-                residuos = repository.findAllPriorizandoRegiao(
-                        regiaoNormalizada
-                );
-            } else {
-                // Exibe somente os resíduos da região selecionada
-                residuos = repository.findByRegiaoIgnoreCase(
-                        regiaoNormalizada
-                );
-            }
-
+        Pageable pagina;
+        if (regiao != null && !regiao.isBlank() && priorizarRegiao) {
+            spec = spec.and(ResiduoFiltros.priorizandoRegiao(regiao));
+            pagina = Paginas.semOrdem(pageable);
         } else {
-            // Sem região, exibe os resíduos mais recentes
-            residuos = repository.findAllByOrderByIdDesc();
+            spec = spec.and(ResiduoFiltros.daRegiao(regiao));
+            pagina = Paginas.ordenado(pageable, MAIS_RECENTES);
         }
-
-        if (residuos.isEmpty()) {
-            return List.of();
-        }
-
-        // Obtém os IDs dos resíduos encontrados
-        Set<Long> ids = residuos.stream()
-                .map(Residuo::getId)
-                .collect(Collectors.toSet());
-
-        // Busca reservas ativas ou concluídas
-        List<Reserva> reservas = reservaRepository
-                .findByResiduoIdInAndStatusIn(
-                        ids,
-                        List.of(
-                                StatusReserva.RESERVADA,
-                                StatusReserva.COLETADA
-                        )
-                );
-
-        // Relaciona cada resíduo ao seu status
-        Map<Long, String> statusPorResiduo = new HashMap<>();
-
-        for (Reserva reserva : reservas) {
-
-            Long residuoId = reserva.getResiduo().getId();
-
-            if (reserva.getStatus() == StatusReserva.COLETADA) {
-
-                statusPorResiduo.put(residuoId, "COLETADO");
-
-            } else {
-
-                statusPorResiduo.putIfAbsent(
-                        residuoId,
-                        "RESERVADO"
-                );
-            }
-        }
-
-        // Retorna os resíduos com suas disponibilidades
-        return residuos.stream()
-                .map(residuo -> new ResiduoDisponibilidadeResponse(
-                        residuo,
-                        statusPorResiduo.getOrDefault(
-                                residuo.getId(),
-                                "DISPONIVEL"
-                        )
-                ))
-                .toList();
+        return PaginaResponse.de(repository.findAll(spec, pagina), this::comDisponibilidade);
     }
 
-    // Listar feed de resíduos com disponibilidade
-    public List<ResiduoDisponibilidadeResponse> listarFeed(String regiao) {
+    public PaginaResponse<ResiduoDisponibilidadeResponse> listarMeus(Pageable pageable) {
+        Long usuarioId = Long.valueOf(obterJwt().getSubject());
+        reservaService.expirarVencidas();
+        return PaginaResponse.de(
+                repository.findAll(ResiduoFiltros.doUsuario(usuarioId),
+                        Paginas.ordenado(pageable, MAIS_RECENTES)),
+                this::comDisponibilidade);
+    }
 
-        List<Residuo> residuos;
+    public FiltrosFeed filtrosDoFeed() {
+        return new FiltrosFeed(repository.listarCategoriasDoFeed(), repository.listarRegioesDoFeed());
+    }
 
-        if (regiao != null && !regiao.isBlank()) {
-            residuos = repository.findByRegiaoIgnoreCase(regiao.trim());
-        } else {
-            residuos = repository.findAllByOrderByIdDesc();
+    public record FiltrosFeed(List<String> categorias, List<String> regioes) {}
+
+    public ResiduoDisponibilidadeResponse consultarDisponibilidadePublica(Long id) {
+        ResiduoDisponibilidadeResponse resposta = consultarDisponibilidade(id);
+        if (!Boolean.TRUE.equals(resposta.residuo().getUsuario().getAtivo())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Resíduo não encontrado");
         }
+        return resposta;
+    }
+
+    public List<ResiduoDisponibilidadeResponse> comDisponibilidade(
+            List<Residuo> residuos) {
 
         if (residuos.isEmpty()) {
             return List.of();
@@ -284,8 +239,6 @@ public class ResiduoService {
                 .toList();
     }
 
-
-    // Verifica se o usuário é proprietário ou administrador
     private void exigirProprietarioOuAdmin(Long usuarioId) {
 
         Jwt jwt = obterJwt();
@@ -301,7 +254,6 @@ public class ResiduoService {
         }
     }
 
-    // Recupera o JWT do usuário autenticado
     private Jwt obterJwt() {
 
         Authentication authentication =
@@ -318,9 +270,9 @@ public class ResiduoService {
         return jwt;
     }
 
-
-    // Consultar a disponibilidade de um resíduo
     public ResiduoDisponibilidadeResponse consultarDisponibilidade(Long id) {
+
+        reservaService.expirarVencidas();
 
         Residuo residuo = buscarPorId(id);
 
@@ -345,37 +297,44 @@ public class ResiduoService {
 
 
 
-    // Consulta administrativa: nome, categoria e disponibilidade.
-    public List<backend.admin.dto.ResiduoAdminResponse> buscarResiduosAdmin(
-            String busca, String categoria, String status) {
-        exigirAdmin();
-        String termo = busca == null ? "" : busca.trim().toLowerCase(java.util.Locale.ROOT);
-        String filtroCategoria = categoria == null ? "" : categoria.trim();
-        String filtroStatus = status == null ? "" : status.trim().toUpperCase(java.util.Locale.ROOT);
-        if (!filtroStatus.isEmpty() && !List.of("DISPONIVEL", "RESERVADO", "COLETADO").contains(filtroStatus)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Status inválido");
-        }
-        return listarFeed(null, false).stream()
-                .filter(item -> termo.isEmpty() ||
-                        item.residuo().getNome().toLowerCase(java.util.Locale.ROOT).contains(termo))
-                .filter(item -> filtroCategoria.isEmpty() ||
-                        item.residuo().getCategoria().equalsIgnoreCase(filtroCategoria))
-                .filter(item -> filtroStatus.isEmpty() || item.status().equals(filtroStatus))
-                .map(item -> backend.admin.dto.ResiduoAdminResponse.from(item.residuo(), item.status()))
-                .toList();
+    @SomenteAdmin
+    public PaginaResponse<backend.admin.dto.ResiduoAdminResponse> buscarResiduosAdmin(
+            String busca, String categoria, String status, Pageable pageable) {
+        String filtroStatus = validarSituacao(status);
+        reservaService.expirarVencidas();
+        Specification<Residuo> spec = ResiduoFiltros.nomeContem(busca)
+                .and(ResiduoFiltros.daCategoria(categoria))
+                .and(ResiduoFiltros.comSituacao(filtroStatus));
+        return PaginaResponse.de(repository.findAll(spec, Paginas.ordenado(pageable, MAIS_RECENTES)),
+                residuos -> comDisponibilidade(residuos).stream()
+                        .map(item -> backend.admin.dto.ResiduoAdminResponse.from(item.residuo(), item.status()))
+                        .toList());
     }
 
+    @SomenteAdmin
+    public ResumoResiduosAdmin resumoAdmin() {
+        reservaService.expirarVencidas();
+        return new ResumoResiduosAdmin(
+                repository.count(),
+                repository.count(ResiduoFiltros.comSituacao("DISPONIVEL")),
+                repository.count(ResiduoFiltros.comSituacao("COLETADO")),
+                repository.listarCategorias());
+    }
+
+    public record ResumoResiduosAdmin(long total, long disponiveis, long coletados, List<String> categorias) {}
+
+    private static String validarSituacao(String status) {
+        String valor = status == null ? "" : status.trim().toUpperCase(java.util.Locale.ROOT);
+        if (!valor.isEmpty() && !List.of("DISPONIVEL", "RESERVADO", "COLETADO").contains(valor)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Status inválido");
+        }
+        return valor;
+    }
+
+    @SomenteAdmin
     public backend.admin.dto.ResiduoAdminResponse detalharResiduoAdmin(Long id) {
-        exigirAdmin();
         var disponibilidade = consultarDisponibilidade(id);
         return backend.admin.dto.ResiduoAdminResponse.from(
                 disponibilidade.residuo(), disponibilidade.status());
     }
-
-    private void exigirAdmin() {
-        if (!"ADMIN".equals(obterJwt().getClaimAsString("perfil"))) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Acesso permitido apenas para administradores");
-        }
-    }
-
 }

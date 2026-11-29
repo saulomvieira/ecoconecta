@@ -35,6 +35,10 @@ public class Usuario {
 
     private String regiao;
 
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
+    @Column(length = 11)
+    private String telefone;
+
     @Transient
     @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     private Boolean aceitouTermos;
@@ -42,6 +46,9 @@ public class Usuario {
 
     @Column(name = "ativo", nullable = false)
     private Boolean ativo = true;
+
+    @Column(name = "email_confirmado", nullable = false)
+    private Boolean emailConfirmado = true;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "perfil", nullable = false)

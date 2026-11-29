@@ -5,29 +5,30 @@ import { Badge } from '../components/Badge'
 import { Modal } from '../components/Modal'
 import { PageHeader } from '../components/PageHeader'
 import { StatCard } from '../components/StatCard'
+import { Paginacao } from '../components/Paginacao'
+import { useAtrasado } from '../components/useAtrasado'
 import { useCarregar } from '../components/useCarregar'
-
-const semAcento = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
+import { usePaginado } from '../components/usePaginado'
 
 export function UsuariosPage() {
-  const { dados, erro, carregando, recarregar } = useCarregar(adminApi.usuarios)
   const [busca, setBusca] = useState('')
   const [filtroPerfil, setFiltroPerfil] = useState('')
   const [filtroStatus, setFiltroStatus] = useState('')
+  const termo = useAtrasado(busca.trim())
+  const filtros = { busca: termo, perfil: filtroPerfil, ativo: filtroStatus }
+  const lista = usePaginado((page) => adminApi.usuarios(filtros, page), [filtros])
+  const resumo = useCarregar(adminApi.resumoUsuarios)
   const [editando, setEditando] = useState<Usuario | null>(null)
   const [perfil, setPerfil] = useState<Perfil>('USUARIO')
   const [ativo, setAtivo] = useState(true)
   const [salvando, setSalvando] = useState(false)
   const [erroModal, setErroModal] = useState<string | null>(null)
 
-  const usuarios = dados ?? []
-  const termo = semAcento(busca.trim())
-  const filtrados = usuarios.filter(
-      (u) =>
-        (!termo || semAcento(u.nome).includes(termo) || semAcento(u.email).includes(termo)) &&
-        (!filtroPerfil || u.perfil === filtroPerfil) &&
-        (!filtroStatus || String(u.ativo) === filtroStatus),
-  )
+  const usuarios = lista.itens
+  async function recarregar() {
+    lista.recarregar()
+    await resumo.recarregar()
+  }
 
   function abrir(u: Usuario) {
     setEditando(u)
@@ -73,12 +74,12 @@ export function UsuariosPage() {
       </PageHeader>
 
       <div className="stat-grid cols-3">
-        <StatCard icon={Users} valor={usuarios.length} rotulo="Usuários cadastrados" />
-        <StatCard icon={ShieldCheck} valor={usuarios.filter((u) => u.ativo).length} rotulo="Usuários ativos" />
-        <StatCard icon={Trash2} valor={usuarios.filter((u) => u.perfil === 'ADMIN').length} rotulo="Administradores" />
+        <StatCard icon={Users} valor={resumo.dados?.total ?? '—'} rotulo="Usuários cadastrados" />
+        <StatCard icon={ShieldCheck} valor={resumo.dados?.ativos ?? '—'} rotulo="Usuários ativos" />
+        <StatCard icon={Trash2} valor={resumo.dados?.administradores ?? '—'} rotulo="Administradores" />
       </div>
 
-      {erro && <p className="error" role="alert">{erro}</p>}
+      {lista.erro && <p className="error" role="alert">{lista.erro}</p>}
 
       <div className="card table-card">
         <table className="table">
@@ -86,9 +87,9 @@ export function UsuariosPage() {
             <tr><th>Nome</th><th>E-mail</th><th>Região</th><th>Perfil</th><th>Status</th><th className="center">Ações</th></tr>
           </thead>
           <tbody>
-            {carregando && <tr><td colSpan={6} className="muted">Carregando…</td></tr>}
-            {!carregando && filtrados.length === 0 && <tr><td colSpan={6} className="muted">Nenhum usuário encontrado.</td></tr>}
-            {filtrados.map((u) => (
+            {lista.carregando && !lista.dados && <tr><td colSpan={6} className="muted">Carregando…</td></tr>}
+            {!lista.carregando && usuarios.length === 0 && <tr><td colSpan={6} className="muted">Nenhum usuário encontrado.</td></tr>}
+            {usuarios.map((u) => (
               <tr key={u.id}>
                 <td className="strong">{u.nome}</td>
                 <td>{u.email}</td>
@@ -105,9 +106,7 @@ export function UsuariosPage() {
           </tbody>
         </table>
       </div>
-      <p className="table-count muted">
-        Exibindo <strong>{filtrados.length}</strong> de <strong>{usuarios.length}</strong> usuários
-      </p>
+      <Paginacao dados={lista.dados} onMudar={lista.irPara} rotulo="usuários" />
 
       {editando && (
         <Modal titulo={`Editar ${editando.nome}`} onClose={() => setEditando(null)}>

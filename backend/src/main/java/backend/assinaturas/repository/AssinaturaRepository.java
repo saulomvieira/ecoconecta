@@ -1,5 +1,6 @@
-
 package backend.assinaturas.repository;
+
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
 import backend.assinaturas.model.Assinatura;
 import backend.assinaturas.model.StatusAssinatura;
@@ -8,7 +9,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import java.util.List;
 import java.util.Optional;
 
-public interface AssinaturaRepository extends JpaRepository<Assinatura, Long> {
+public interface AssinaturaRepository extends JpaRepository<Assinatura, Long>,
+        JpaSpecificationExecutor<Assinatura> {
 
     List<Assinatura> findByStatus(StatusAssinatura status);
 
@@ -28,7 +30,6 @@ public interface AssinaturaRepository extends JpaRepository<Assinatura, Long> {
             StatusAssinatura status
     );
 
-    // Contar assinaturas por status
     long countByStatus(StatusAssinatura status);
     boolean existsByPlanoId(Long planoId);
 
